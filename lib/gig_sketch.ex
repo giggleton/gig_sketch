@@ -8,8 +8,9 @@ defmodule GigSketch do
   paths, and `geom_sketch_point/3` points as loops. Each adds a layer to a `Giggly.Plot`, through
   `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand, so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
-  `position:`) beside its own, checked as Giggly checks its own layers'. `theme_sketch/2` draws
-  everything but the marks on cream paper, its frame by hand if asked.
+  `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
+  its own layers'. `theme_sketch/2` draws everything but the marks on cream paper, its frame by
+  hand if asked.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight; `bowing:`, how far it bows out across its middle, times its roughness; `n_passes:`,
@@ -59,9 +60,8 @@ defmodule GigSketch do
 
   def geom_sketch_col(%Plot{} = plot, mapping, options)
       when is_map(mapping) and is_list(options) do
-    function = "GigSketch.geom_sketch_col/3"
-    {mapping, options} = width(mapping, options, function)
-    layer(plot, mapping, stacked(options), {:identity, GigSketch.SketchBar}, function)
+    components = {:identity, GigSketch.SketchBar}
+    layer(plot, mapping, stacked(options), components, "GigSketch.geom_sketch_col/3")
   end
 
   @doc """
@@ -224,22 +224,10 @@ defmodule GigSketch do
   # Bars stacked unless another position is given, as ggsketch stacks them.
   defp stacked(options), do: Keyword.put_new(options, :position, :stack)
 
-  # A bar's `width:`, given for every bar, put in the layer's mapping, as a width a plugin's layer
-  # takes; refused naming the function unless it is a number above 0.
-  defp width(mapping, options, function) do
-    case Keyword.pop(options, :width) do
-      {nil, options} ->
-        {mapping, options}
-
-      {width, options} when is_number(width) and width > 0 ->
-        {Map.put(mapping, :width, width), options}
-
-      {width, _options} ->
-        raise ArgumentError,
-              "#{function} takes a width:, a number above 0, got: #{inspect(width)}"
-    end
+  # The layer, through `Giggly.Plot.layer/3`: its stat the function's own unless `stat:` names
+  # another, as each of ggsketch's layer functions takes `stat` with its own as the default.
+  defp layer(plot, mapping, options, {stat, geom}, function) do
+    options = Keyword.put_new(options, :stat, stat)
+    Plot.layer(plot, mapping, [geom: geom, function: function] ++ options)
   end
-
-  defp layer(plot, mapping, options, {stat, geom}, function),
-    do: Plot.layer(plot, mapping, [stat: stat, geom: geom, function: function] ++ options)
 end

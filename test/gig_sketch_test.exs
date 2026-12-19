@@ -75,6 +75,27 @@ defmodule GigSketchTest do
       assert positions(GigSketch.geom_sketch_bar(plot)) == positions(Plot.geom_bar(plot))
     end
 
+    # ggsketch's layer functions each take `stat`, their own unless given; each stat here gives
+    # rows the layer's own would not, counted bars, uncounted bars, one point per place.
+    test "each layer takes a stat in place of its own, as Giggly's geoms take one" do
+      valued = Plot.new(@groups, %{x: :x, y: :y})
+      counted = Plot.new(@groups, %{x: :x})
+      repeated = Plot.new(%{"x" => [1, 1, 2], "y" => [1, 1, 3]}, %{x: :x, y: :y})
+
+      assert positions(GigSketch.geom_sketch_col(counted, stat: :count)) ==
+               positions(Plot.geom_col(counted, stat: :count, position: :stack))
+
+      # Counting writes each bar's width, so it takes the width given as its own.
+      assert positions(GigSketch.geom_sketch_col(counted, stat: :count, width: 0.4)) ==
+               positions(Plot.geom_col(counted, stat: :count, width: 0.4, position: :stack))
+
+      assert positions(GigSketch.geom_sketch_bar(valued, stat: :identity)) ==
+               positions(Plot.geom_bar(valued, stat: :identity))
+
+      assert positions(GigSketch.geom_sketch_point(repeated, stat: :unique)) ==
+               positions(Plot.geom_point(repeated, stat: :unique))
+    end
+
     test "a bar's width: is every bar's, as geom_col/3 takes it" do
       plot = Plot.new(@groups, %{x: :x, y: :y})
 
@@ -221,13 +242,14 @@ defmodule GigSketchTest do
       end
     end
 
-    test "a bar refuses a width: that is not a number above 0, naming its function" do
+    # Giggly takes any number as a bar's width, as R does, and checks it; a plugin's bar takes
+    # Giggly's, so gig_sketch refuses none of its own.
+    test "a bar takes any width geom_col/3 takes" do
       plot = Plot.new(@groups, %{x: :x, y: :y})
 
-      for width <- [0, -1, "wide"] do
-        assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_col\/3 takes a width:/, fn ->
-          GigSketch.geom_sketch_col(plot, width: width)
-        end
+      for width <- [0, -1] do
+        assert positions(GigSketch.geom_sketch_col(plot, width: width)) ==
+                 positions(Plot.geom_col(plot, width: width, position: :stack))
       end
     end
 
