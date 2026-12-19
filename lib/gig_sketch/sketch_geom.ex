@@ -1,0 +1,236 @@
+defmodule GigSketch.SketchGeom do
+  @moduledoc false
+
+  # The sketched geoms' one implementation. Each sketched geom's module (`GigSketch.SketchBar` and
+  # the rest) says `use GigSketch.SketchGeom` with the Giggly geom it draws through (`delegate:`),
+  # what it draws (`kind:`, `t:kind/0`) and its default roughness, and is the struct a layer
+  # records: the delegate, built with `Giggly.Geom.new/2` from the delegate's own options among the
+  # call's, and the sketch (`GigSketch.Sketch`) its sketch options set. Every callback is the
+  # delegate's but its options, its defaults, its drawing and its legend keys: what the delegate
+  # draws, in a panel or a key, is handed to the sketch in a `Giggly.Drawing.Styled`, so it is
+  # drawn by hand at the size of its cell.
+  #
+  # Its options are the delegate's, then `roughness:`, `bowing:`, `n_passes:` and `seed:`, as
+  # ggsketch names them, a point's but `bowing:`, since its loops do not bow; and a filled geom's
+  # `fill_style:`, `hachure_angle:`, `hachure_gap:` and `fill_weight:`, so Giggly's layer call
+  # refuses a fill option on a line or a point, naming the function. `hachure_gap` is millimetres,
+  # as every length a layer takes is, `:auto` the sketch's own rule. Its looks default to
+  # ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a point's
+  # black, the delegate's for everything else.
+
+  alias Giggly.Drawing.Styled
+  alias Giggly.Geom
+  alias GigSketch.Sketch
+
+  # What a sketched geom draws: filled marks, with an outline and a fill; stroked ones, lines and
+  # paths; or points, loops round each.
+  @type kind :: :filled | :stroked | :point
+
+  # A line width in millimetres as Giggly writes it in points, and a length in millimetres in
+  # points.
+  @line_points_per_millimetre 72.27 / 25.4 / 96 * 72
+  @points_per_millimetre 72 / 25.4
+
+  @doc false
+  defmacro __using__(options) do
+    delegate = Keyword.fetch!(options, :delegate)
+    kind = Keyword.fetch!(options, :kind)
+    roughness = Keyword.fetch!(options, :roughness)
+
+    quote do
+      use Giggly.Geom
+
+      @enforce_keys [:delegate, :sketch]
+      defstruct @enforce_keys
+
+      @opaque t :: %__MODULE__{delegate: Giggly.Geom.t(), sketch: GigSketch.Sketch.t()}
+
+      @impl Giggly.Geom
+      def options,
+        do: GigSketch.SketchGeom.options(unquote(delegate), unquote(kind), unquote(roughness))
+
+      @impl Giggly.Geom
+      def new(options) do
+        %__MODULE__{
+          delegate: GigSketch.SketchGeom.delegate(unquote(delegate), options),
+          sketch: GigSketch.SketchGeom.sketch(options)
+        }
+      end
+
+      @impl Giggly.Geom
+      def option_conflicts(options),
+        do:
+          unquote(delegate).option_conflicts(
+            Keyword.take(options, Keyword.keys(unquote(delegate).options()))
+          )
+
+      @impl Giggly.Geom
+      def accepted_aesthetics(geom), do: unquote(delegate).accepted_aesthetics(geom.delegate)
+
+      @impl Giggly.Geom
+      def required_aesthetics(geom), do: unquote(delegate).required_aesthetics(geom.delegate)
+
+      @impl Giggly.Geom
+      def numeric_aesthetics(geom), do: unquote(delegate).numeric_aesthetics(geom.delegate)
+
+      @impl Giggly.Geom
+      def written_aesthetics(geom), do: unquote(delegate).written_aesthetics(geom.delegate)
+
+      @impl Giggly.Geom
+      def default_aesthetics(geom, element),
+        do: GigSketch.SketchGeom.default_aesthetics(geom.delegate, element, unquote(kind))
+
+      @impl Giggly.Geom
+      def setup_params(geom, frame),
+        do: %{geom | delegate: Giggly.Geom.setup_params(geom.delegate, frame)}
+
+      @impl Giggly.Geom
+      def setup_data(geom, frame, axis_types),
+        do: Giggly.Geom.setup_data(geom.delegate, frame, axis_types)
+
+      @impl Giggly.Geom
+      def draw_panel(geom, frame, context),
+        do:
+          GigSketch.SketchGeom.styled(Giggly.Geom.draw_panel(geom.delegate, frame, context), geom)
+
+      @impl Giggly.Geom
+      def draw_key(geom, key, context),
+        do: GigSketch.SketchGeom.styled(Giggly.Geom.draw_key(geom.delegate, key, context), geom)
+
+      @impl Giggly.Geom
+      def key_size(geom, key, context), do: Giggly.Geom.key_size(geom.delegate, key, context)
+    end
+  end
+
+  # The options a sketched geom takes: its delegate's, then the sketch's, its fill's where its
+  # marks are filled; a point's loops do not bow, so it takes no `bowing:`.
+  @doc false
+  @spec options(module(), kind(), number()) :: keyword()
+  def options(delegate, kind, roughness) do
+    sketch = [
+      roughness: [
+        type: {:custom, __MODULE__, :validate_non_negative, []},
+        default: roughness,
+        doc: "How rough each stroke is, 0 or more: 0 draws it straight."
+      ],
+      bowing: [
+        type: {:custom, __MODULE__, :validate_non_negative, []},
+        default: 1,
+        doc: "How far each stroke bows out across its middle, times its roughness, 0 or more."
+      ],
+      n_passes: [
+        type: :pos_integer,
+        default: 2,
+        doc: "How many strokes each line or outline is drawn with."
+      ],
+      seed: [
+        type: :integer,
+        default: 1,
+        doc: "The seed the strokes are drawn from: the same seed draws the same plot."
+      ]
+    ]
+
+    fill = [
+      fill_style: [
+        type: {:in, [:hachure, :cross_hatch, :solid]},
+        default: :hachure,
+        doc:
+          "How a mark is filled: `:hachure`, parallel lines; `:cross_hatch`, lines both ways; " <>
+            "`:solid`."
+      ],
+      hachure_angle: [
+        type: {:custom, __MODULE__, :validate_number, []},
+        default: 45,
+        doc: "The hachure lines' angle in degrees, anticlockwise from level."
+      ],
+      hachure_gap: [
+        type: {:custom, __MODULE__, :validate_gap, []},
+        default: :auto,
+        doc:
+          "The gap between hachure lines in millimetres, above 0, or `:auto`, 15% of each " <>
+            "mark's smaller side between about 1 and 10 mm."
+      ],
+      fill_weight: [
+        type: {:custom, __MODULE__, :validate_non_negative, []},
+        default: 0.5,
+        doc: "The hachure lines' width in millimetres, 0 or more."
+      ]
+    ]
+
+    case kind do
+      :filled -> delegate.options() ++ sketch ++ fill
+      :stroked -> delegate.options() ++ sketch
+      :point -> delegate.options() ++ Keyword.delete(sketch, :bowing)
+    end
+  end
+
+  # The delegate, built from its own options among a call's.
+  @doc false
+  @spec delegate(module(), keyword()) :: Geom.t()
+  def delegate(module, options),
+    do: Geom.new(module, Keyword.take(options, Keyword.keys(module.options())))
+
+  # The sketch a call's validated options set, the fill's left at its defaults on a geom without.
+  @doc false
+  @spec sketch(keyword()) :: Sketch.t()
+  def sketch(options) do
+    gap =
+      case Keyword.get(options, :hachure_gap, :auto) do
+        :auto -> :auto
+        millimetres -> millimetres * @points_per_millimetre
+      end
+
+    %Sketch{
+      roughness: Keyword.fetch!(options, :roughness),
+      bowing: Keyword.get(options, :bowing, 1),
+      passes: Keyword.fetch!(options, :n_passes),
+      seed: Keyword.fetch!(options, :seed),
+      fill_style: Keyword.get(options, :fill_style, :hachure),
+      hachure_angle: Keyword.get(options, :hachure_angle, 45),
+      hachure_gap: gap,
+      fill_weight: Keyword.get(options, :fill_weight, 0.5) * @line_points_per_millimetre
+    }
+  end
+
+  # The delegate's defaults with ggsketch's over them: a black outline 0.5 mm wide round a grey65
+  # fill for a filled mark, black for a line or a point. `Giggly.Geom.default_aesthetics/2` puts
+  # the theme's colour and fill over these, where it gives them.
+  @doc false
+  @spec default_aesthetics(Geom.t(), Geom.element(), kind()) :: keyword()
+  def default_aesthetics(delegate, element, kind) do
+    sketched =
+      if kind == :filled,
+        do: [color: "#000000", fill: "#A6A6A6", linewidth: 0.5],
+        else: [color: "#000000"]
+
+    delegate
+    |> Geom.default_aesthetics(element)
+    |> Enum.map(fn {aesthetic, value} -> {aesthetic, Keyword.get(sketched, aesthetic, value)} end)
+  end
+
+  # What the delegate drew, handed to the geom's sketch to be drawn by hand.
+  @doc false
+  @spec styled([Geom.primitive()], %{sketch: Sketch.t()}) :: [Styled.t()]
+  def styled([], _geom), do: []
+  def styled(primitives, geom), do: [%Styled{primitives: primitives, style: geom.sketch}]
+
+  @doc false
+  @spec validate_non_negative(term()) :: {:ok, number()} | {:error, String.t()}
+  def validate_non_negative(value) when is_number(value) and value >= 0, do: {:ok, value}
+
+  def validate_non_negative(value),
+    do: {:error, "expected a number, 0 or more, got: #{inspect(value)}"}
+
+  @doc false
+  @spec validate_number(term()) :: {:ok, number()} | {:error, String.t()}
+  def validate_number(value) when is_number(value), do: {:ok, value}
+  def validate_number(value), do: {:error, "expected a number, got: #{inspect(value)}"}
+
+  @doc false
+  @spec validate_gap(term()) :: {:ok, number() | :auto} | {:error, String.t()}
+  def validate_gap(:auto), do: {:ok, :auto}
+  def validate_gap(value) when is_number(value) and value > 0, do: {:ok, value}
+
+  def validate_gap(value),
+    do: {:error, "expected a gap in millimetres above 0, or :auto, got: #{inspect(value)}"}
+end

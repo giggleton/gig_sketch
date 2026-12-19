@@ -1,0 +1,104 @@
+defmodule GigSketch.Hachure do
+  @moduledoc false
+
+  # The straight lines that fill a shape with hachure, in points from the box's bottom left, y
+  # up, before any is drawn rough: the shape turned by minus the angle, crossed by level scan
+  # lines on a grid of the gap counted from the box's corner, as ggsketch 2.0.0 places them
+  # (`ceiling(lowest / gap) * gap` upward), each scan line's crossings with the shape's edges
+  # paired off left to right, so a ring inside another is a hole (even-odd), and each pair turned
+  # back by the angle. The method is Shihn's 2020 rough.js post's scan-line fill.
+  #
+  # Each crossing is where the edge is at that scan line. ggsketch starts an edge's crossing where
+  # the edge is lowest, which is a scan line only when it falls on the grid, so its slanted lines
+  # end off the outline by up to a gap times the edge's slope; gig_sketch's end on it (the plan's
+  # decision S5). The lines and their places are ggsketch's; at a corner where ggsketch's stale
+  # crossings meet and drop a line, gig_sketch may keep a short one.
+
+  @typedoc "A place in points from the box's bottom left, y up."
+  @type point :: {float(), float()}
+
+  @typedoc "A closed ring: its corners in order, the last joined back to the first."
+  @type ring :: [point()]
+
+  @typedoc "One hachure line, its two ends."
+  @type segment :: {point(), point()}
+
+  # ggsketch's default gap: 15% of the shape's smaller side, between 0.04 and 0.4 inches.
+  @gap_share 0.15
+  @narrowest_gap 0.04 * 72
+  @widest_gap 0.4 * 72
+  # How near a scan line counts as on an edge's end, and how short a pair is dropped, as ggsketch.
+  @tolerance 1.0e-9
+
+  @doc false
+  @spec default_gap([ring()]) :: float()
+  def default_gap(rings) when is_list(rings) do
+    points = Enum.concat(rings)
+    {low_x, high_x} = points |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+    {low_y, high_y} = points |> Enum.map(fn {_x, y} -> y end) |> Enum.min_max()
+    (@gap_share * min(high_x - low_x, high_y - low_y)) |> max(@narrowest_gap) |> min(@widest_gap)
+  end
+
+  @doc false
+  @spec lines([ring()], number(), number()) :: [segment()]
+  def lines(rings, gap, degrees) when is_list(rings) and gap > 0 and is_number(degrees) do
+    angle = degrees * :math.pi() / 180
+
+    edges =
+      Enum.flat_map(rings, fn ring ->
+        ring
+        |> Enum.map(fn point -> turned(point, -angle) end)
+        |> closed_edges()
+      end)
+
+    case edges do
+      [] -> []
+      edges -> scan(edges, gap, angle)
+    end
+  end
+
+  # Each edge not level, as {lowest y, highest y, x at the lowest, x per unit of y}.
+  defp closed_edges([]), do: []
+
+  defp closed_edges([first | _rest] = points) do
+    points
+    |> Enum.zip_with(tl(points) ++ [first], &edge/2)
+    |> Enum.reject(fn edge -> edge == :level end)
+  end
+
+  defp edge({_from_x, from_y}, {_to_x, to_y}) when from_y == to_y, do: :level
+
+  defp edge({_from_x, from_y} = from, {_to_x, to_y} = to) do
+    {{low_x, low_y}, {high_x, high_y}} = if from_y < to_y, do: {from, to}, else: {to, from}
+    {low_y, high_y, low_x, (high_x - low_x) / (high_y - low_y)}
+  end
+
+  defp scan(edges, gap, angle) do
+    lowest = edges |> Enum.map(fn {low_y, _high_y, _low_x, _slope} -> low_y end) |> Enum.min()
+    highest = edges |> Enum.map(fn {_low_y, high_y, _low_x, _slope} -> high_y end) |> Enum.max()
+    first = Float.ceil(lowest / gap) * gap
+
+    first
+    |> Stream.iterate(fn level -> level + gap end)
+    |> Enum.take_while(fn level -> level < highest end)
+    |> Enum.flat_map(fn level -> level_segments(edges, level, angle) end)
+  end
+
+  defp level_segments(edges, level, angle) do
+    edges
+    |> Enum.filter(fn {low_y, high_y, _low_x, _slope} ->
+      low_y <= level + @tolerance and high_y > level + @tolerance
+    end)
+    |> Enum.map(fn {low_y, _high_y, low_x, slope} -> low_x + slope * (level - low_y) end)
+    |> Enum.sort()
+    |> Enum.chunk_every(2, 2, :discard)
+    |> Enum.filter(fn [left, right] -> right > left + @tolerance end)
+    |> Enum.map(fn [left, right] ->
+      {turned({left, level}, angle), turned({right, level}, angle)}
+    end)
+  end
+
+  defp turned({x, y}, angle) do
+    {:math.cos(angle) * x - :math.sin(angle) * y, :math.sin(angle) * x + :math.cos(angle) * y}
+  end
+end
