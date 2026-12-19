@@ -335,6 +335,10 @@ defmodule GigSketchTest do
         @groups |> Plot.new(%{x: :x}) |> GigSketch.geom_sketch_point() |> Giggly.layer_data()
       end
 
+      assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_col\/3 needs :y/, fn ->
+        @groups |> Plot.new(%{x: :x}) |> GigSketch.geom_sketch_col() |> Giggly.layer_data()
+      end
+
       assert_raise ArgumentError, ~r/maps :width to "g", a :string column/, fn ->
         @groups
         |> Plot.new(%{x: :x, y: :y, width: :g})
