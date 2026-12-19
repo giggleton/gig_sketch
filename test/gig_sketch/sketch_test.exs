@@ -87,6 +87,11 @@ defmodule GigSketch.SketchTest do
                hd(line.points) != from and List.last(line.points) != to
              end)
              |> Enum.all?()
+
+      assert Enum.zip_with(hachure, straight, fn line, {from, to} ->
+               distance(hd(line.points), from) < distance(hd(line.points), to)
+             end)
+             |> Enum.all?()
     end
 
     test "cross-hatches at the angle and the angle plus 90" do
@@ -141,6 +146,17 @@ defmodule GigSketch.SketchTest do
                Sketch.restyle(%Sketch{}, [%{circle | color: :none}], @size)
     end
 
+    # At roughness 1 a loop strays a few points off its circle; drawn round another centre, or
+    # at another radius, it strays tens.
+    test "draws a circle's loops round its centre, about its radius from it" do
+      circle = %Circle{x: 100.0, y: 50.0, radius: 20.0, color: "#000000"}
+
+      points =
+        Enum.flat_map(Sketch.restyle(%Sketch{}, [circle], @size), fn line -> line.points end)
+
+      assert Enum.all?(points, fn point -> abs(distance(point, {100.0, 50.0}) - 20.0) < 5.0 end)
+    end
+
     test "draws the same every time from the same seed, and otherwise from another" do
       shapes = [@square, %Line{points: [{0.0, 0.0}, {300.0, 50.0}]}]
       drawn = Sketch.restyle(%Sketch{seed: 3}, shapes, @size)
@@ -176,4 +192,7 @@ defmodule GigSketch.SketchTest do
       assert Enum.count(points_per_line, fn count -> count > 100 end) == 2
     end
   end
+
+  defp distance({x, y}, {other_x, other_y}),
+    do: :math.sqrt((x - other_x) ** 2 + (y - other_y) ** 2)
 end

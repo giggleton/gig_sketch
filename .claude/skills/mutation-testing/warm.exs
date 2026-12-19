@@ -475,9 +475,13 @@ defmodule WarmMutation do
   # Whether the mutant compiles to the original's bytecode, muex's TCE. muex 0.11.3's TCE walks the
   # disassembled code as proper lists and raises on a literal improper list, which a mutant setting
   # a list's tail to nil folds into one (`[{:squares, ...} | nil]`, 2026-10-25); such a mutant is
-  # not shown equivalent, as TCE calls one it cannot compile, and is judged.
+  # not shown equivalent, as TCE calls one it cannot compile, and is judged. TCE compares only the
+  # first module its compile returns, which for a module holding a `defimpl` (or any other module,
+  # nested or beside it) is the one compiled first: every mutant of the others' code then matched
+  # and went unjudged (2026-12-19, gig_repel's `GigRepel.Repelled`, 252 mutants). A file defining
+  # more than one module has all its mutants judged.
   defp same_bytecode?(entry, source, mutation) do
-    Muex.Tce.equivalent_source?(entry.ast, source)
+    not several_modules?(entry.ast) and Muex.Tce.equivalent_source?(entry.ast, source)
   rescue
     error ->
       IO.puts(
@@ -486,6 +490,20 @@ defmodule WarmMutation do
       )
 
       false
+  end
+
+  defp several_modules?(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {definition, _meta, _arguments} = node, count
+        when definition in [:defmodule, :defimpl, :defprotocol] ->
+          {node, count + 1}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count > 1
   end
 
   defp judge_source(source, entry, world) do
