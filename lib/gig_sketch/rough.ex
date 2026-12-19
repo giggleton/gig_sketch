@@ -207,19 +207,16 @@ defmodule GigSketch.Rough do
     spline([reflected(second, first) | vertices] ++ [reflected(before_last, last)], count)
   end
 
-  # The spline through all but the first and last vertices, which only steer its ends.
-  defp spline([_before, first | _rest] = padded, count) do
+  # The spline through all but the first and last vertices, which only steer its ends; with no
+  # length along it, each point is the first vertex, where the first span starts.
+  defp spline(padded, count) do
     spans = Enum.chunk_every(padded, 4, 1, :discard)
     chords = Enum.map(spans, fn [_before, start, finish, _after] -> distance(start, finish) end)
     total = Enum.sum(chords)
 
-    if total == 0 do
-      List.duplicate(float_point(first), count)
-    else
-      Enum.map(0..(count - 1)//1, fn index ->
-        span_point(spans, chords, total * index / (count - 1))
-      end)
-    end
+    Enum.map(0..(count - 1)//1, fn index ->
+      span_point(spans, chords, total * index / (count - 1))
+    end)
   end
 
   # The point `travelled` points along the chords, in the span it falls in.

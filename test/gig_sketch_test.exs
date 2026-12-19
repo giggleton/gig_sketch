@@ -21,6 +21,32 @@ defmodule GigSketchTest do
     |> IO.iodata_to_binary()
   end
 
+  @measured [
+    :axis_title,
+    :axis_text,
+    :axis_ticks,
+    :panel_border,
+    :panel_grid_major,
+    :panel_grid_minor,
+    :plot_title,
+    :plot_subtitle,
+    :plot_caption
+  ]
+
+  # The sizes, widths and margins a theme's elements set, a replacing element's as one adding to
+  # what it inherits.
+  defp measures(theme, elements \\ @measured) do
+    Map.new(elements, fn element ->
+      look =
+        case Map.fetch!(theme.settings, element) do
+          {:replace, look} -> look
+          look -> look
+        end
+
+      {element, Map.take(look, [:size, :linewidth, :margin, :hjust])}
+    end)
+  end
+
   defp positions(plot) do
     frame = Giggly.layer_data(plot)
     present = @positions -- (@positions -- DataFrame.names(frame))
@@ -61,6 +87,78 @@ defmodule GigSketchTest do
                positions(Plot.geom_bar(counted, width: 0.4))
     end
 
+    test "geom_sketch_rect/3 places its rectangles as geom_rect/3 does" do
+      corners = %{
+        "left" => [1.0, 4.0],
+        "right" => [2.0, 6.0],
+        "bottom" => [0.0, 1.0],
+        "top" => [3.0, 2.0]
+      }
+
+      plot = Plot.new(corners, %{xmin: :left, xmax: :right, ymin: :bottom, ymax: :top})
+      assert positions(GigSketch.geom_sketch_rect(plot)) == positions(Plot.geom_rect(plot))
+    end
+
+    test "geom_sketch_polygon/3 keeps each group's corners in order, as geom_polygon/3 does" do
+      corners = %{
+        "x" => [0.0, 2.0, 1.0, 5.0, 6.0, 5.5],
+        "y" => [0.0, 0.0, 2.0, 1.0, 1.0, 3.0],
+        "shape" => ["p", "p", "p", "q", "q", "q"]
+      }
+
+      plot = Plot.new(corners, %{x: :x, y: :y, group: :shape})
+      assert positions(GigSketch.geom_sketch_polygon(plot)) == positions(Plot.geom_polygon(plot))
+    end
+
+    test "each layer takes a mapping alone, or its options without one" do
+      corners = %{"x" => [0.0, 2.0, 1.0], "y" => [0.0, 0.0, 2.0], "w" => [1.0, 2.0, 3.0]}
+      plot = Plot.new(corners, %{x: :x, y: :y})
+
+      for function <- [
+            &GigSketch.geom_sketch_col/3,
+            &GigSketch.geom_sketch_polygon/3,
+            &GigSketch.geom_sketch_line/3,
+            &GigSketch.geom_sketch_path/3,
+            &GigSketch.geom_sketch_point/3
+          ] do
+        assert positions(function.(plot, [n_passes: 1], [])) ==
+                 positions(function.(plot, %{}, n_passes: 1))
+
+        assert positions(function.(plot, %{}, [])) == positions(function.(plot, %{}, n_passes: 2))
+
+        assert positions(function.(plot, %{group: :w}, [])) ==
+                 positions(function.(plot, %{group: :w}, n_passes: 2))
+      end
+
+      rectangles = Plot.new(corners, %{xmin: :x, xmax: :w, ymin: :y, ymax: :w})
+
+      assert positions(GigSketch.geom_sketch_rect(rectangles)) ==
+               positions(GigSketch.geom_sketch_rect(rectangles, %{}, n_passes: 2))
+
+      for {alone, given} <- [
+            {&GigSketch.geom_sketch_col/1, &GigSketch.geom_sketch_col/3},
+            {&GigSketch.geom_sketch_polygon/1, &GigSketch.geom_sketch_polygon/3},
+            {&GigSketch.geom_sketch_line/1, &GigSketch.geom_sketch_line/3},
+            {&GigSketch.geom_sketch_path/1, &GigSketch.geom_sketch_path/3},
+            {&GigSketch.geom_sketch_point/1, &GigSketch.geom_sketch_point/3}
+          ] do
+        assert positions(alone.(plot)) == positions(given.(plot, %{}, n_passes: 2))
+      end
+
+      assert positions(GigSketch.geom_sketch_rect(rectangles, n_passes: 1)) ==
+               positions(GigSketch.geom_sketch_rect(rectangles, %{}, n_passes: 1))
+
+      assert positions(GigSketch.geom_sketch_rect(rectangles, %{group: :w})) ==
+               positions(GigSketch.geom_sketch_rect(rectangles, %{group: :w}, n_passes: 2))
+    end
+
+    test "a bar's width: is every bar's, over a width the mapping gives" do
+      plot = Plot.new(@groups, %{x: :x, y: :y})
+
+      assert positions(GigSketch.geom_sketch_col(plot, %{width: 0.9}, width: 0.4)) ==
+               positions(GigSketch.geom_sketch_col(plot, width: 0.4))
+    end
+
     test "geom_sketch_line/3 puts each group's rows in order of x, as geom_line/3 does" do
       shuffled = %{"x" => [3.0, 1.0, 2.0], "y" => [1.0, 2.0, 3.0]}
       plot = Plot.new(shuffled, %{x: :x, y: :y})
@@ -87,6 +185,16 @@ defmodule GigSketchTest do
       for layer <- [GigSketch.geom_sketch_line(plot), GigSketch.geom_sketch_point(plot)] do
         assert layer |> Giggly.layer_data() |> DataFrame.pull(:color) == ["#000000", "#000000"]
       end
+
+      # Only the colour: a line keeps the width, and a point the fill, Giggly's own take.
+      assert plot
+             |> GigSketch.geom_sketch_line()
+             |> Giggly.layer_data()
+             |> DataFrame.pull(:linewidth) ==
+               plot |> Plot.geom_line() |> Giggly.layer_data() |> DataFrame.pull(:linewidth)
+
+      assert plot |> GigSketch.geom_sketch_point() |> Giggly.layer_data() |> DataFrame.pull(:fill) ==
+               plot |> Plot.geom_point() |> Giggly.layer_data() |> DataFrame.pull(:fill)
     end
   end
 
@@ -137,7 +245,7 @@ defmodule GigSketchTest do
 
       sketch = SketchGeom.sketch(options)
 
-      assert %Sketch{sketch | fill_weight: :checked} == %Sketch{
+      assert %{sketch | fill_weight: :checked} == %Sketch{
                roughness: 2,
                bowing: 3,
                passes: 1,
@@ -151,6 +259,66 @@ defmodule GigSketchTest do
       # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe 6: fill_weight 0.5 draws hachure
       # lines 1.07 points wide, a line width in R's millimetres.
       assert_in_delta sketch.fill_weight, 1.067, 0.001
+      assert_in_delta SketchGeom.sketch(fill_weight: 1.5).fill_weight, 3 * 1.067, 0.003
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), geom_sketch_col()'s formals: rough and
+    # bowed 1, two passes, hachure at 45° in lines 0.5 mm wide, the gap chosen by the mark's size.
+    test "a filled mark's sketch takes ggsketch's defaults" do
+      options = NimbleOptions.validate!([], GigSketch.SketchBar.options())
+
+      assert %{SketchGeom.sketch(options) | fill_weight: :checked} == %Sketch{
+               roughness: 1,
+               bowing: 1,
+               passes: 2,
+               seed: 1,
+               fill_style: :hachure,
+               hachure_angle: 45,
+               hachure_gap: :auto,
+               fill_weight: :checked
+             }
+
+      assert_in_delta SketchGeom.sketch(options).fill_weight, 1.067, 0.001
+    end
+
+    test "a filled mark takes each fill style and a gap in millimetres" do
+      plot = Plot.new(@groups, %{x: :x, y: :y})
+
+      for style <- [:hachure, :cross_hatch, :solid] do
+        assert %Plot{} = GigSketch.geom_sketch_col(plot, fill_style: style, hachure_gap: 0.5)
+      end
+    end
+
+    test "refuses a sketch option out of its range, naming the value" do
+      plot = Plot.new(@groups, %{x: :x, y: :y})
+
+      for {option, value} <- [
+            roughness: -1,
+            bowing: :lots,
+            fill_weight: -0.5,
+            hachure_angle: "45",
+            hachure_gap: 0,
+            hachure_gap: :wide
+          ] do
+        named = ~r/#{inspect(option)} option: .*got: #{Regex.escape(inspect(value))}$/
+
+        assert_raise NimbleOptions.ValidationError, named, fn ->
+          GigSketch.geom_sketch_col(plot, [{option, value}])
+        end
+      end
+    end
+
+    test "refuses a mark without what its delegate needs, or with a width that is no number" do
+      assert_raise ArgumentError, ~r/geom_sketch_point\/3 needs :y/, fn ->
+        @groups |> Plot.new(%{x: :x}) |> GigSketch.geom_sketch_point() |> Giggly.layer_data()
+      end
+
+      assert_raise ArgumentError, ~r/maps :width to "g", a :string column/, fn ->
+        @groups
+        |> Plot.new(%{x: :x, y: :y, width: :g})
+        |> GigSketch.geom_sketch_col()
+        |> Giggly.layer_data()
+      end
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), each function's formals: a point half as
@@ -194,8 +362,31 @@ defmodule GigSketchTest do
     end
   end
 
+  describe "the legend" do
+    test "draws its keys by hand, hatched as the bars are" do
+      plot =
+        %{"x" => ["a", "b"], "y" => [1.0, 2.0], "g" => ["p", "q"]}
+        |> Plot.new(%{x: :x, y: :y, fill: :g})
+        |> GigSketch.geom_sketch_col(roughness: 0)
+
+      # A key drawn plainly would fill its rectangle with the colour; drawn by hand, it hatches in
+      # it, as each bar does: the legend adds hatching in both groups' colours.
+      hatching = fn plot, colour -> length(String.split(svg(plot), "stroke: " <> colour)) end
+      unkeyed = Plot.theme(plot, legend_position: :none)
+
+      for colour <- ["#F8766D", "#00BFC4"] do
+        assert hatching.(plot, colour) > hatching.(unkeyed, colour)
+      end
+    end
+  end
+
   describe "theme_sketch/2" do
     @plot Plot.new(%{"x" => [1.0, 2.0], "y" => [3.0, 4.0]}, %{x: :x, y: :y})
+
+    test "given nothing, returns the theme at its defaults" do
+      assert svg(Plot.theme(GigSketch.geom_sketch_point(@plot), GigSketch.theme_sketch())) ==
+               svg(GigSketch.theme_sketch(GigSketch.geom_sketch_point(@plot)))
+    end
 
     test "given its options alone, returns the theme a plot takes" do
       assert svg(Plot.theme(GigSketch.geom_sketch_point(@plot), GigSketch.theme_sketch(seed: 2))) ==
@@ -231,9 +422,65 @@ defmodule GigSketchTest do
                }
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch()'s elements at base_size 11:
+    # its text in proportion to the base size, axis text 0.8 of it, the title 1.2, the subtitle 0.9
+    # and the caption 0.7, the titles 8 pt above what follows and set left, the caption right; its
+    # lines' widths in millimetres.
+    test "sets ggsketch's sizes and line widths, its text in proportion to the base size" do
+      theme = @plot |> GigSketch.theme_sketch(base_size: 10) |> Map.fetch!(:theme)
+      below = %{left: {0, :pt}, right: {0, :pt}, bottom: {8, :pt}, top: {0, :pt}}
+
+      assert measures(theme) == %{
+               axis_title: %{size: 10},
+               axis_text: %{size: 8.0},
+               axis_ticks: %{linewidth: 0.4},
+               panel_border: %{linewidth: 0.8},
+               panel_grid_major: %{linewidth: 0.3},
+               panel_grid_minor: %{linewidth: 0.2},
+               plot_title: %{size: 12.0, margin: below, hjust: 0.0},
+               plot_subtitle: %{size: 9.0, margin: below, hjust: 0.0},
+               plot_caption: %{size: 7.0, hjust: 1.0}
+             }
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch(rough_frame = TRUE): the frame
+    # drawn by hand keeps the plain frame's widths, a colour bar's frame 0.6 mm and its ticks
+    # 0.5 mm in the paper's colour; the frames bow 0.6 as much as they are rough.
+    test "draws its frame by hand in ggsketch's widths, from the seed given" do
+      theme =
+        @plot
+        |> GigSketch.theme_sketch(rough_frame: true, roughness: 2, seed: 5)
+        |> Map.fetch!(:theme)
+
+      assert measures(theme, [:axis_ticks, :panel_border, :legend_frame, :legend_ticks]) == %{
+               axis_ticks: %{linewidth: 0.4},
+               panel_border: %{linewidth: 0.8},
+               legend_frame: %{linewidth: 0.6},
+               legend_ticks: %{linewidth: 0.5}
+             }
+
+      assert theme.settings.legend_ticks.color == "#FFFEF5"
+      assert theme.settings.panel_border.style.bowing == 1.2
+      assert theme.settings.axis_ticks.style.bowing == 2
+
+      assert Enum.map([:axis_ticks, :legend_ticks, :panel_border, :legend_frame], fn element ->
+               Map.fetch!(theme.settings, element).style.seed
+             end) == [5, 5, 5, 5]
+    end
+
     test "refuses an option it does not know" do
       assert_raise NimbleOptions.ValidationError, ~r/paper/, fn ->
         GigSketch.theme_sketch(paper: :grid)
+      end
+    end
+
+    test "refuses a base size or a roughness below 0, naming the value" do
+      for {option, value} <- [base_size: -1, roughness: -0.5, roughness: :lots] do
+        named = ~r/#{inspect(option)} option: .*got: #{Regex.escape(inspect(value))}$/
+
+        assert_raise NimbleOptions.ValidationError, named, fn ->
+          GigSketch.theme_sketch([{option, value}])
+        end
       end
     end
   end

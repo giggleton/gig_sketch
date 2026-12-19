@@ -1,6 +1,8 @@
 defmodule GigSketch.RoughTest do
   use ExUnit.Case, async: true
 
+  import GigSketchTest.Snapshot
+
   alias GigSketch.Rough
 
   @inch 72.0
@@ -141,6 +143,62 @@ defmodule GigSketch.RoughTest do
       assert Rough.sample([{3, 4}, {3, 4}], 3) == [{3.0, 4.0}, {3.0, 4.0}, {3.0, 4.0}]
     end
   end
+
+  # The tests above match the strokes' reach to ggsketch's by band; these pin each calibration and
+  # the arithmetic it runs through, every stroke drawn from one seed. Golden: gig_sketch's own
+  # strokes, `test/snapshots/rough_*.term`, moved only by a change made on purpose to a reach, a
+  # vertex count, the spline or the random draws' order, and rewritten then (`GigSketchTest.Snapshot`).
+  describe "the strokes drawn from a seed" do
+    test "along a slanted line" do
+      assert_snapshot(
+        "rough_line",
+        strokes(Rough.line({10.0, 20.0}, {154.0, 56.0}, @settings, Rough.random(7, :snapshot)))
+      )
+    end
+
+    test "along a path with a repeated corner and a segment too short to sample" do
+      points = [{0.0, 0.0}, {144.0, 0.0}, {144.0, 0.0}, {149.0, 3.0}, {60.0, 100.0}]
+      settings = %{roughness: 1.5, bowing: 0.5, passes: 2}
+
+      assert_snapshot(
+        "rough_path",
+        strokes(Rough.path(points, settings, Rough.random(7, :snapshot)))
+      )
+    end
+
+    test "round a ring" do
+      assert_snapshot(
+        "rough_ring",
+        strokes(Rough.ring(@triangle, @settings, Rough.random(7, :snapshot)))
+      )
+    end
+
+    test "round ellipses, wide, round, large and too small for more than the fewest vertices" do
+      drawn =
+        Enum.map_reduce(
+          [
+            {{10.0, 20.0}, {28.0, 14.0}},
+            {{0.0, 0.0}, {10.0, 10.0}},
+            {{50.0, 50.0}, {100.0, 60.0}},
+            {{5.0, 5.0}, {2.0, 2.0}}
+          ],
+          Rough.random(7, :snapshot),
+          fn {centre, radii}, random -> Rough.ellipse(centre, radii, @settings, random) end
+        )
+
+      assert_snapshot("rough_ellipse", strokes(drawn))
+    end
+
+    test "along splines, through repeated vertices and round a bend" do
+      assert_snapshot("rough_sample", [
+        Rough.sample([{0, 0}, {0, 0}, {10, 5}, {30, -5}, {30, -5}], 9),
+        Rough.sample([{0, 0}, {50, 10}, {20, 40}], 15)
+      ])
+    end
+  end
+
+  # The strokes a draw returns, without the random state it hands on.
+  defp strokes({strokes, _random}), do: strokes
 
   # The median over many level lines' strokes of each stroke's largest distance from its line.
   defp median_deviation(length, bowing \\ 1) do

@@ -30,6 +30,13 @@ The question for every assertion: *would this still pass after a harmless refact
   clause under test decides one example, and name R's and ggsketch's versions in the label. Its
   wobble is random and is never matched point for point, only within the band measured from its
   drawings.
+- **A seeded snapshot pins gig_sketch's own numbers, never ggsketch's.** The calibrations a band
+  test is too loose to see (a reach, a vertex spacing, the scan's tolerances) are pinned by
+  `GigSketchTest.Snapshot`: a drawing function's output from a fixed seed, kept in
+  `test/snapshots/*.term`, compared once rounded to a millionth of a point. Its test carries the
+  `Golden:` label naming what moves it; a change made on purpose rewrites it
+  (`GIG_SKETCH_WRITE_SNAPSHOTS=1 mix test`) and its diff is reviewed as a change to the drawing.
+  Rewriting a snapshot to make a red test pass is deleting that test.
 - **Match on text only where the text is the contract.** An error a caller matches on is
   contract: assert the exception and its datum, not the sentence. Never regex over a whole
   rendered SVG with layout in it — a reflow rewrites the test for nothing; find the element and

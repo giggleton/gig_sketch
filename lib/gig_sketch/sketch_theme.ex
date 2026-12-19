@@ -36,9 +36,11 @@ defmodule GigSketch.SketchTheme do
   def options do
     [
       base_size: [
-        type: {:custom, __MODULE__, :validate_size, []},
+        type: {:custom, GigSketch.SketchGeom, :validate_non_negative, []},
         default: 11,
-        doc: "How big its text is, in points: every size, spacing and margin follows from it."
+        doc:
+          "How big its text is, in points, 0 or more: every size, spacing and margin follows " <>
+            "from it."
       ],
       base_family: [
         type: :string,
@@ -51,7 +53,7 @@ defmodule GigSketch.SketchTheme do
         doc: "Whether the panel's border, the ticks and a colour bar's frame are drawn by hand."
       ],
       roughness: [
-        type: {:custom, __MODULE__, :validate_size, []},
+        type: {:custom, GigSketch.SketchGeom, :validate_non_negative, []},
         default: 0.5,
         doc: "How rough the frame drawn by hand is, 0 or more: 0 draws it straight."
       ],
@@ -62,13 +64,6 @@ defmodule GigSketch.SketchTheme do
       ]
     ]
   end
-
-  @doc false
-  @spec validate_size(term()) :: {:ok, number()} | {:error, String.t()}
-  def validate_size(size) when is_number(size) and size >= 0, do: {:ok, size}
-
-  def validate_size(other),
-    do: {:error, "expected a number of 0 or more, got: #{inspect(other)}"}
 
   @doc false
   @spec theme(Plot.t() | nil, keyword()) :: term()

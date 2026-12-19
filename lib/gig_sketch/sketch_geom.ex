@@ -30,6 +30,17 @@ defmodule GigSketch.SketchGeom do
   # points.
   @line_points_per_millimetre 72.27 / 25.4 / 96 * 72
   @points_per_millimetre 72 / 25.4
+  # The options that set the sketch rather than its delegate.
+  @sketch_options [
+    :roughness,
+    :bowing,
+    :n_passes,
+    :seed,
+    :fill_style,
+    :hachure_angle,
+    :hachure_gap,
+    :fill_weight
+  ]
 
   @doc false
   defmacro __using__(options) do
@@ -170,27 +181,27 @@ defmodule GigSketch.SketchGeom do
   def delegate(module, options),
     do: Geom.new(module, Keyword.take(options, Keyword.keys(module.options())))
 
-  # The sketch a call's validated options set, the fill's left at its defaults on a geom without.
+  # The sketch a call's validated options set, each length turned to points; a geom without fill
+  # options leaves the fill at `GigSketch.Sketch`'s defaults, which its marks never draw.
   @doc false
   @spec sketch(keyword()) :: Sketch.t()
   def sketch(options) do
-    gap =
-      case Keyword.get(options, :hachure_gap, :auto) do
-        :auto -> :auto
-        millimetres -> millimetres * @points_per_millimetre
-      end
+    fields =
+      options
+      |> Keyword.take(@sketch_options)
+      |> Enum.map(fn {option, value} -> field(option, value) end)
 
-    %Sketch{
-      roughness: Keyword.fetch!(options, :roughness),
-      bowing: Keyword.get(options, :bowing, 1),
-      passes: Keyword.fetch!(options, :n_passes),
-      seed: Keyword.fetch!(options, :seed),
-      fill_style: Keyword.get(options, :fill_style, :hachure),
-      hachure_angle: Keyword.get(options, :hachure_angle, 45),
-      hachure_gap: gap,
-      fill_weight: Keyword.get(options, :fill_weight, 0.5) * @line_points_per_millimetre
-    }
+    struct!(Sketch, fields)
   end
+
+  defp field(:n_passes, passes), do: {:passes, passes}
+  defp field(:hachure_gap, :auto), do: {:hachure_gap, :auto}
+  defp field(:hachure_gap, millimetres), do: {:hachure_gap, millimetres * @points_per_millimetre}
+
+  defp field(:fill_weight, millimetres),
+    do: {:fill_weight, millimetres * @line_points_per_millimetre}
+
+  defp field(option, value), do: {option, value}
 
   # The delegate's defaults with ggsketch's over them: a black outline 0.5 mm wide round a grey65
   # fill for a filled mark, black for a line or a point. `Giggly.Geom.default_aesthetics/2` puts
@@ -208,10 +219,9 @@ defmodule GigSketch.SketchGeom do
     |> Enum.map(fn {aesthetic, value} -> {aesthetic, Keyword.get(sketched, aesthetic, value)} end)
   end
 
-  # What the delegate drew, handed to the geom's sketch to be drawn by hand.
+  # What the delegate drew, handed to the geom's sketch to be drawn by hand; none draws nothing.
   @doc false
   @spec styled([Geom.primitive()], %{sketch: Sketch.t()}) :: [Styled.t()]
-  def styled([], _geom), do: []
   def styled(primitives, geom), do: [%Styled{primitives: primitives, style: geom.sketch}]
 
   @doc false

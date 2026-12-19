@@ -1,6 +1,8 @@
 defmodule GigSketch.HachureTest do
   use ExUnit.Case, async: true
 
+  import GigSketchTest.Snapshot
+
   alias GigSketch.Hachure
 
   # ggsketch's probes drew a 4 in square at x 3–7 in and y 2–6 in of a panel filling the drawing,
@@ -19,6 +21,16 @@ defmodule GigSketch.HachureTest do
       assert Hachure.default_gap(rectangle.(288.0, 360.0)) == 28.8
       assert_in_delta Hachure.default_gap(rectangle.(500.0, 144.0)), 21.6, 1.0e-12
       assert Hachure.default_gap(rectangle.(10.0, 10.0)) == 2.88
+    end
+
+    test "measures the shape's sides wherever it lies" do
+      assert_in_delta Hachure.default_gap([[{100.0, 50.0}, {400.0, 50.0}, {400.0, 90.0}]]),
+                      6.0,
+                      1.0e-12
+
+      assert_in_delta Hachure.default_gap([[{100.0, 50.0}, {130.0, 50.0}, {130.0, 450.0}]]),
+                      4.5,
+                      1.0e-12
     end
   end
 
@@ -85,6 +97,32 @@ defmodule GigSketch.HachureTest do
       assert Hachure.lines([[{0.0, 10.0}, {100.0, 10.0}]], @gap, 0) == []
       assert Hachure.lines([[{0, 10}, {100, 10.0}]], @gap, 0) == []
       assert Hachure.lines([], @gap, 45) == []
+      assert Hachure.lines([[]], @gap, 45) == []
+    end
+
+    test "takes only a gap above 0, which the scan lines step by" do
+      assert_raise FunctionClauseError, fn -> Hachure.lines([@square], 0, 45) end
+
+      assert length(Hachure.lines([[{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {0.0, 2.0}]], 0.5, 0)) ==
+               4
+    end
+
+    # The tests above match the lines to ggsketch's; these pin the scan's arithmetic and its
+    # tolerances, for a shape with a hole and a notch, at an angle off the axes, and for corners
+    # just off the scan lines. Golden: gig_sketch's own lines, `test/snapshots/hachure_lines.term`,
+    # moved only by a change made on purpose to the scan, and rewritten then
+    # (`GigSketchTest.Snapshot`).
+    test "for shapes off the axes and corners near the scan lines" do
+      notched = [{0.0, 0.0}, {120.0, 0.0}, {120.0, 80.0}, {60.0, 30.0}, {0.0, 80.0}]
+      hole = [{20.0, 10.0}, {40.0, 10.0}, {40.0, 20.0}, {20.0, 20.0}]
+      near_levels = [{0.0, 0.0}, {40.0, 10.5}, {80.0, 0.0}, {80.0, 39.5}, {0.0, 40.0}]
+      spike = [{0.0, 0.0}, {100.0, 3.0}, {0.0, 6.0}]
+
+      assert_snapshot("hachure_lines", [
+        Hachure.lines([notched, hole], 7.3, 30),
+        Hachure.lines([near_levels], 10.0, 0),
+        Hachure.lines([spike], 2.0, -20)
+      ])
     end
   end
 
