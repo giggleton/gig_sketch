@@ -223,12 +223,14 @@ defmodule GigSketch.LayersTest do
     test "a reference line given its places takes nothing from the plot's mapping" do
       plot = Plot.new(@points, %{x: :x, y: :y})
 
-      for call <- [
-            fn -> GigSketch.geom_sketch_hline(plot, yintercept: 3, inherit_aes: true) end,
-            fn -> GigSketch.geom_sketch_abline(plot, inherit_aes: true) end
+      for {places, call} <- [
+            {"hline/3 draws the lines yintercept:",
+             fn -> GigSketch.geom_sketch_hline(plot, yintercept: 3, inherit_aes: true) end},
+            {"abline/3 draws the lines intercept: and slope:",
+             fn -> GigSketch.geom_sketch_abline(plot, inherit_aes: true) end}
           ] do
         assert_raise ArgumentError,
-                     ~r/takes nothing from the plot's mapping; leave out inherit_aes/,
+                     ~r/^GigSketch.geom_sketch_#{places} gives, so it takes nothing from the plot's mapping; leave out inherit_aes: true$/,
                      call
       end
 
