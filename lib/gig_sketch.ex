@@ -280,8 +280,8 @@ defmodule GigSketch do
   Adds a layer of lines drawn by hand through the number of rows in each bin of `x`, as
   `Giggly.Plot.geom_freqpoly/3` draws them.
 
-  It needs `:x`, and takes the binning's options, beside the hand's options and Giggly's options
-  for the marks.
+  It needs `:x`, and takes the binning's options but `pad:`, since it pads its bins whatever it
+  is given, beside the hand's options and Giggly's options for the marks.
   """
   @spec geom_sketch_freqpoly(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
   def geom_sketch_freqpoly(plot, mapping_or_options \\ %{}, options \\ [])
@@ -291,16 +291,17 @@ defmodule GigSketch do
 
   def geom_sketch_freqpoly(%Plot{} = plot, mapping, options)
       when is_map(mapping) and is_list(options) do
-    # A bin of no rows at each end, so the line starts and ends at 0, as a frequency polygon's do.
-    components = {:bin, GigSketch.SketchPath}
+    function = "GigSketch.geom_sketch_freqpoly/3"
 
-    layer(
-      plot,
-      mapping,
-      Keyword.put_new(options, :pad, true),
-      components,
-      "GigSketch.geom_sketch_freqpoly/3"
-    )
+    if Keyword.has_key?(options, :pad),
+      do:
+        raise(
+          ArgumentError,
+          "#{function} pads its bins whatever it is given, so it takes no pad:"
+        )
+
+    # A bin of no rows at each end, so the line starts and ends at 0, as a frequency polygon's do.
+    layer(plot, mapping, Keyword.put(options, :pad, true), {:bin, GigSketch.SketchPath}, function)
   end
 
   @doc """
@@ -921,16 +922,15 @@ defmodule GigSketch do
   def theme_sketch(options, []) when is_list(options),
     do: GigSketch.SketchTheme.theme(nil, options)
 
-  # A layer of reference lines, which never inherits the plot's mapping: from its own table where
-  # the options give a line's place, a number or a list of them, a single one repeated to the
-  # others' length and a place they leave out at its default, or where nothing is given and every
-  # place has a default; from its mapping where the options give none. `places` names each place
-  # and its default, `nil` for none.
+  # A layer of reference lines, which inherits the plot's mapping only where told to: from its own
+  # table where the options give a line's place, a number or a list of them, a single one repeated
+  # to the others' length and a place they leave out at its default, or where nothing is given
+  # and every place has a default; from its mapping where the options give none. `places` names
+  # each place and its default, `nil` for none.
   defp reference(plot, mapping, options, places, geom, function) do
     {given, options} = Keyword.split(options, Keyword.keys(places))
-    given = Enum.reject(given, fn {_place, value} -> is_nil(value) end)
     defaults = Enum.reject(places, fn {_place, default} -> is_nil(default) end)
-    options = Keyword.put(options, :inherit_aes, false)
+    options = Keyword.put_new(options, :inherit_aes, false)
 
     cond do
       given != [] and mapping != %{} ->
@@ -940,6 +940,11 @@ defmodule GigSketch do
 
       given == [] and (mapping != %{} or length(defaults) < length(places)) ->
         layer(plot, mapping, options, {:identity, geom}, function)
+
+      options[:inherit_aes] ->
+        raise ArgumentError,
+              "#{function} draws the lines #{options_named(Keyword.merge(defaults, given))} " <>
+                "gives, so it takes nothing from the plot's mapping; leave out inherit_aes: true"
 
       true ->
         lines = Keyword.merge(defaults, given)

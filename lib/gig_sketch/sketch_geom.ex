@@ -225,7 +225,7 @@ defmodule GigSketch.SketchGeom do
   # them.
   @doc false
   @spec default_aesthetics(Geom.t(), Geom.element(), kind(), :sketch | keyword()) :: keyword()
-  def default_aesthetics(delegate, element, kind, looks \\ :sketch) do
+  def default_aesthetics(delegate, element, kind, looks) do
     sketched =
       cond do
         looks != :sketch -> looks

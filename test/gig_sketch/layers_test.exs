@@ -11,7 +11,8 @@ defmodule GigSketch.LayersTest do
   @points %{
     "x" => [1.0, 2.0, 2.5, 3.0, 4.0, 4.5, 5.0, 6.0],
     "y" => [2.0, 3.5, 3.0, 5.0, 4.0, 6.5, 6.0, 7.5],
-    "g" => ["a", "a", "a", "a", "b", "b", "b", "b"]
+    "g" => ["a", "a", "a", "a", "b", "b", "b", "b"],
+    "h" => ["p", "q", "p", "q", "p", "q", "p", "q"]
   }
 
   @ranges %{"x" => ["a", "b"], "y" => [2.0, 3.0], "lo" => [1.0, 2.0], "hi" => [3.0, 5.0]}
@@ -44,6 +45,8 @@ defmodule GigSketch.LayersTest do
     points = Plot.new(@points, %{x: :x, y: :y})
     groups = Plot.new(@points, %{x: :g, y: :y})
     along = Plot.new(@points, %{x: :x})
+    filled_along = Plot.new(@points, %{x: :x, fill: :h})
+    filled_groups = Plot.new(@points, %{x: :g, y: :y, fill: :h})
     ranges = Plot.new(@ranges, %{x: :x, y: :y, ymin: :lo, ymax: :hi})
     surface = Plot.new(@surface, %{x: :x, y: :y, z: :z})
     sample = Plot.new(@points, %{sample: :y})
@@ -54,6 +57,7 @@ defmodule GigSketch.LayersTest do
       {:ribbon, Plot.new(@points, %{x: :x, ymin: :x, ymax: :y}), []},
       {:density, along, []},
       {:histogram, along, [bins: 4]},
+      {:histogram, filled_along, [bins: 4, position: :identity]},
       {:freqpoly, along, [bins: 4]},
       {:step, points, [direction: :vh]},
       {:segment, Plot.new(@points, %{x: :x, y: :y, xend: :y, yend: :x}), []},
@@ -65,11 +69,13 @@ defmodule GigSketch.LayersTest do
       {:qq_line, sample, []},
       {:function, Plot.new(), [fun: square, xlim: {0, 2}, n: 5]},
       {:boxplot, groups, []},
+      {:boxplot, filled_groups, [position: {:dodge2, padding: 0.5}]},
       {:crossbar, ranges, [width: 0.9]},
       {:errorbar, ranges, [width: 0.9]},
       {:linerange, ranges, []},
       {:pointrange, ranges, []},
       {:violin, groups, []},
+      {:violin, filled_groups, [position: :identity]},
       {:tile, points, []},
       {:bin_2d, points, [bins: 3]},
       {:hex, points, [bins: 3]},
@@ -80,6 +86,7 @@ defmodule GigSketch.LayersTest do
       {:count, points, []},
       {:jitter, points, [width: 0.2, height: 0.1]},
       {:abline, points, [intercept: [1, 2], slope: 0.5]},
+      {:abline, points, [intercept: [1, 2], slope: [0.5, 1]]},
       {:hline, points, [yintercept: [3, 5]]},
       {:vline, points, [xintercept: 2]}
     ]
@@ -123,12 +130,40 @@ defmodule GigSketch.LayersTest do
       end
     end
 
+    test "a reference line takes the plot's mapping, or a place of nil, as Giggly's own does" do
+      plot = Plot.new(@points, %{x: :x, y: :y})
+
+      assert rows(GigSketch.geom_sketch_hline(plot, %{yintercept: :y}, inherit_aes: true)) ==
+               rows(Plot.geom_hline(plot, %{yintercept: :y}, inherit_aes: true))
+
+      # Giggly's line of no place is an annotation's row, kept and drawn as nothing; a plugin's
+      # layer drops the row, so neither draws a line.
+      assert rows(GigSketch.geom_sketch_hline(plot, yintercept: nil)).yintercept == []
+    end
+
     test "a sloped line given nothing runs through 0 at a slope of 1" do
       plot = Plot.new(@points, %{x: :x, y: :y})
       assert rows(GigSketch.geom_sketch_abline(plot)) == rows(Plot.geom_abline(plot))
 
       assert GigSketch.geom_sketch_abline(plot) |> Giggly.layer_data() |> DataFrame.pull(:slope) ==
                [1.0]
+    end
+
+    test "a reference line holds the places it is given as Giggly's own does" do
+      plot = Plot.new(@points, %{x: :x, y: :y})
+      level = plot |> GigSketch.geom_sketch_hline(yintercept: [3, 5]) |> Giggly.layer_data()
+      sloped = plot |> GigSketch.geom_sketch_abline(intercept: 1, slope: 2) |> Giggly.layer_data()
+
+      assert DataFrame.pull(level, :yintercept) === [3.0, 5.0]
+
+      assert {DataFrame.pull(sloped, :intercept), DataFrame.pull(sloped, :slope)} ===
+               {[1.0], [2.0]}
+
+      dates =
+        Plot.new(%{"d" => [~D[2020-01-01], ~D[2020-01-05]], "y" => [1.0, 2.0]}, %{x: :d, y: :y})
+
+      assert rows(GigSketch.geom_sketch_vline(dates, xintercept: ~D[2020-01-03])) ==
+               rows(Plot.geom_vline(dates, xintercept: ~D[2020-01-03]))
     end
 
     test "jittered points move as geom_jitter/3 moves them, by default or by a position" do
@@ -141,6 +176,36 @@ defmodule GigSketch.LayersTest do
   end
 
   describe "the layers' refusals" do
+    test "each names itself in its refusals, given the plot alone" do
+      bare = Plot.new(@points)
+
+      for {name, _plot, _options} <- layers(), name not in [:function, :abline] do
+        assert_raise ArgumentError,
+                     ~r/^GigSketch.geom_sketch_#{name}\/3 (runs along y, so it )?needs /,
+                     fn ->
+                       GigSketch |> apply(:"geom_sketch_#{name}", [bare]) |> Giggly.layer_data()
+                     end
+      end
+
+      assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_abline\/3 needs :slope/, fn ->
+        bare |> GigSketch.geom_sketch_abline(%{intercept: :x}) |> Giggly.layer_data()
+      end
+
+      assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_function\/3 cannot use :x/, fn ->
+        GigSketch.geom_sketch_function(bare, %{x: :x}, fun: fn across -> across end)
+      end
+    end
+
+    # An area's marks have no width of their own, so its layer takes none, as `geom_area/3` takes
+    # none.
+    test "a mark with no width of its own takes no width:" do
+      plot = Plot.new(@points, %{x: :x, y: :y})
+
+      assert_raise NimbleOptions.ValidationError, ~r/unknown options \[:width\]/, fn ->
+        GigSketch.geom_sketch_area(plot, width: 0.5)
+      end
+    end
+
     test "a reference line refuses places given both by options and by a mapping" do
       plot = Plot.new(@points, %{x: :x, y: :y})
 
@@ -152,6 +217,33 @@ defmodule GigSketch.LayersTest do
 
       assert_raise ArgumentError, ~r/got: %\{intercept: :x\}$/, fn ->
         GigSketch.geom_sketch_abline(plot, %{intercept: :x}, slope: 2)
+      end
+    end
+
+    test "a reference line given its places takes nothing from the plot's mapping" do
+      plot = Plot.new(@points, %{x: :x, y: :y})
+
+      for call <- [
+            fn -> GigSketch.geom_sketch_hline(plot, yintercept: 3, inherit_aes: true) end,
+            fn -> GigSketch.geom_sketch_abline(plot, inherit_aes: true) end
+          ] do
+        assert_raise ArgumentError,
+                     ~r/takes nothing from the plot's mapping; leave out inherit_aes/,
+                     call
+      end
+
+      assert_raise ArgumentError,
+                   ~r/^GigSketch.geom_sketch_hline\/3 draws the lines yintercept: /,
+                   fn ->
+                     GigSketch.geom_sketch_hline(plot, %{yintercept: :y}, yintercept: nil)
+                   end
+    end
+
+    test "a frequency polygon pads its bins, so it takes no pad:" do
+      plot = Plot.new(@points, %{x: :x})
+
+      assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_freqpoly\/3 pads its bins/, fn ->
+        GigSketch.geom_sketch_freqpoly(plot, pad: false)
       end
     end
 
