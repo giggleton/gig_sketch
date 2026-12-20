@@ -184,6 +184,24 @@ economics
 |> GigSketch.geom_sketch_area(hachure_gap: 2)
 ```
 
+A ribbon's band runs between two columns, here a made-up forecast's low and high, with its middle
+line drawn over it:
+
+```elixir
+months = Enum.to_list(1..24)
+middle = Enum.map(months, fn month -> 10 + 3 * :math.sin(month / 3) end)
+
+%{
+  "month" => months,
+  "middle" => middle,
+  "low" => Enum.map(middle, fn value -> value - 1.5 end),
+  "high" => Enum.map(middle, fn value -> value + 2 end)
+}
+|> Plot.new(%{x: :month, y: :middle, ymin: :low, ymax: :high})
+|> GigSketch.geom_sketch_ribbon(fill: "steelblue", hachure_gap: 1.5)
+|> GigSketch.geom_sketch_line()
+```
+
 ## Distributions
 
 `GigSketch.geom_sketch_histogram/3` counts the rows in each bin, and
@@ -199,6 +217,25 @@ mpg
 mpg
 |> Plot.new(%{x: :hwy, fill: :drv})
 |> GigSketch.geom_sketch_density(alpha: 0.8, hachure_gap: 1.5)
+```
+
+`GigSketch.geom_sketch_freqpoly/3` joins the counts in each bin with a line instead, one per
+group:
+
+```elixir
+mpg
+|> Plot.new(%{x: :hwy, colour: :drv})
+|> GigSketch.geom_sketch_freqpoly(binwidth: 2)
+```
+
+`GigSketch.geom_sketch_qq/3` sets a sample's quantiles against the normal distribution's, and
+`GigSketch.geom_sketch_qq_line/3` draws the line through their quartiles:
+
+```elixir
+mtcars
+|> Plot.new(%{sample: :mpg})
+|> GigSketch.geom_sketch_qq()
+|> GigSketch.geom_sketch_qq_line()
 ```
 
 `GigSketch.geom_sketch_boxplot/3` and `GigSketch.geom_sketch_violin/3` summarise each group, the
@@ -222,6 +259,16 @@ mtcars
 |> GigSketch.geom_sketch_smooth(method: :lm)
 ```
 
+`GigSketch.geom_sketch_quantile/3` fits lines through the quartiles and the median instead of
+the mean:
+
+```elixir
+mpg
+|> Plot.new(%{x: :displ, y: :hwy})
+|> GigSketch.geom_sketch_point(alpha: 0.4)
+|> GigSketch.geom_sketch_quantile()
+```
+
 Error bars, line ranges, point ranges and crossbars draw a range for each row:
 
 ```elixir
@@ -234,6 +281,23 @@ Error bars, line ranges, point ranges and crossbars draw a range for each row:
 |> Plot.new(%{x: :trial, y: :estimate, ymin: :low, ymax: :high})
 |> GigSketch.geom_sketch_errorbar(width: 0.2)
 |> GigSketch.geom_sketch_pointrange()
+```
+
+A crossbar draws its range as a box with a line at `y`, and a line range as a line alone, here
+a wider range drawn behind each box:
+
+```elixir
+%{
+  "trial" => ["first", "second", "third"],
+  "estimate" => [2.1, 3.4, 2.8],
+  "low" => [1.5, 2.6, 2.2],
+  "high" => [2.7, 4.1, 3.3],
+  "lowest" => [0.9, 1.8, 1.6],
+  "highest" => [3.4, 4.9, 3.9]
+}
+|> Plot.new(%{x: :trial, y: :estimate, ymin: :low, ymax: :high})
+|> GigSketch.geom_sketch_linerange(%{ymin: :lowest, ymax: :highest})
+|> GigSketch.geom_sketch_crossbar(width: 0.4, fill: "gold", fill_style: :hachure)
 ```
 
 ## Reference lines and steps
@@ -277,6 +341,104 @@ faithfuld
 |> Plot.new(%{x: :waiting, y: :eruptions, z: :density})
 |> GigSketch.geom_sketch_contour_filled(bins: 5)
 |> GigSketch.geom_sketch_contour(bins: 5)
+```
+
+`GigSketch.geom_sketch_bin_2d/3` counts the rows in each rectangle, and
+`GigSketch.geom_sketch_tile/3` draws a tile at each `x` and `y` it is given, here a small grid of
+values:
+
+```elixir
+mpg
+|> Plot.new(%{x: :displ, y: :hwy})
+|> GigSketch.geom_sketch_bin_2d(bins: 8)
+```
+
+```elixir
+cells = for across <- 1..5, up <- 1..4, do: {across, up, across * up}
+
+%{
+  "x" => Enum.map(cells, fn {across, _up, _value} -> across end),
+  "y" => Enum.map(cells, fn {_across, up, _value} -> up end),
+  "value" => Enum.map(cells, fn {_across, _up, value} -> value end)
+}
+|> Plot.new(%{x: :x, y: :y, fill: :value})
+|> GigSketch.geom_sketch_tile(colour: "white")
+```
+
+`GigSketch.geom_sketch_density_2d_filled/3` estimates the points' density and fills the bands
+between its contours, and `GigSketch.geom_sketch_density_2d/3` draws the contours themselves:
+
+```elixir
+mpg
+|> Plot.new(%{x: :displ, y: :hwy})
+|> GigSketch.geom_sketch_density_2d_filled(bins: 5)
+|> GigSketch.geom_sketch_density_2d(bins: 5)
+```
+
+## Points, jittered and counted
+
+`GigSketch.geom_sketch_jitter/3` moves each point a little, so points at the same place can be
+told apart, and `GigSketch.geom_sketch_count/3` draws one point at each place, sized by how many
+rows are there:
+
+```elixir
+mpg
+|> Plot.new(%{x: :cyl, y: :hwy})
+|> GigSketch.geom_sketch_jitter(width: 0.25, height: 0)
+```
+
+```elixir
+mpg
+|> Plot.new(%{x: :cty, y: :hwy})
+|> GigSketch.geom_sketch_count()
+```
+
+`GigSketch.geom_sketch_rug/3` draws a short tick at each value along the panel's edges:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.geom_sketch_rug()
+```
+
+## Segments, spokes and functions
+
+`GigSketch.geom_sketch_segment/3` draws a line from each `x` and `y` to its `xend` and `yend`,
+here the weeks each task of a small plan takes:
+
+```elixir
+%{
+  "task" => ["design", "build", "test", "release"],
+  "start" => [1, 3, 6, 8],
+  "finish" => [4, 7, 9, 9.5]
+}
+|> Plot.new(%{x: :start, xend: :finish, y: :task, yend: :task})
+|> GigSketch.geom_sketch_segment(linewidth: 3, colour: "steelblue")
+|> Plot.scale_y_discrete(limits: ["release", "test", "build", "design"])
+|> Plot.labs(x: "week")
+```
+
+`GigSketch.geom_sketch_spoke/3` draws a line from each point at its `angle`, in radians, as long
+as its `radius`, here a field of wind arrows:
+
+```elixir
+winds = for across <- 1..6, up <- 1..4, do: {across, up, (across + up) / 4}
+
+%{
+  "x" => Enum.map(winds, fn {across, _up, _angle} -> across end),
+  "y" => Enum.map(winds, fn {_across, up, _angle} -> up end),
+  "angle" => Enum.map(winds, fn {_across, _up, angle} -> angle end)
+}
+|> Plot.new(%{x: :x, y: :y, angle: :angle})
+|> GigSketch.geom_sketch_spoke(radius: 0.6)
+```
+
+`GigSketch.geom_sketch_function/3` draws a function of `x` over `xlim:`, with no data at all:
+
+```elixir
+Plot.new()
+|> GigSketch.geom_sketch_function(fun: &:math.sin/1, xlim: {0, 2 * :math.pi()})
 ```
 
 ## The sketch theme
