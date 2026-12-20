@@ -10,10 +10,11 @@ defmodule GigSketch.Sketch do
   #   * a line, a segment or an outline is `passes` strokes (`GigSketch.Rough`), each one stroke
   #     along the whole of it, a closed outline coming back near its start; a line's arrow is on
   #     the first stroke only;
-  #   * a rectangle's or a polygon's fill is drawn first: `:hachure`, lines across it at
+  #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
   #     colour `fill_weight` points wide, straight at a roughness of 0; `:cross_hatch`, those and
-  #     the same at the angle plus 90; `:solid`, the fill inside the first outline stroke;
+  #     the same at the angle plus 90; `:solid`, the fill inside the first outline stroke; a
+  #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
   #
@@ -24,7 +25,7 @@ defmodule GigSketch.Sketch do
   # drawing is the same every time and two layers' shapes wobble differently (ggsketch's paths
   # all wobble alike).
 
-  alias Giggly.Drawing.{Circle, Line, Polygon, Rectangle, Segment}
+  alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
   alias GigSketch.{Hachure, Rough}
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
@@ -81,11 +82,14 @@ defmodule GigSketch.Sketch do
       {rectangle.xmin, rectangle.ymax}
     ]
 
-    filled(corners, rectangle, sketch, random)
+    filled([corners], :evenodd, rectangle, sketch, random)
   end
 
   defp sketched(%Polygon{} = polygon, sketch, random),
-    do: filled(polygon.points, polygon, sketch, random)
+    do: filled([polygon.points], :evenodd, polygon, sketch, random)
+
+  defp sketched(%Path{} = path, sketch, random),
+    do: filled(path.rings, path.rule, path, sketch, random)
 
   defp sketched(%Circle{} = circle, sketch, random) do
     {strokes, random} =
@@ -104,24 +108,43 @@ defmodule GigSketch.Sketch do
     {stroked(strokes, circle, color, opacity, :none), random}
   end
 
-  # A closed shape: its fill, then its outline's strokes.
-  defp filled(corners, shape, sketch, random) do
-    {outlines, random} = Rough.ring(corners, settings(sketch), random)
-    {fill, random} = fill(corners, outlines, shape, sketch, random)
-    {fill ++ stroked(outlines, shape, shape.color, shape.color_opacity, :none), random}
+  # A closed shape of one or more rings: its fill, then each ring's outline strokes.
+  defp filled(rings, rule, shape, sketch, random) do
+    {outlines, random} =
+      Enum.map_reduce(rings, random, fn ring, random ->
+        Rough.ring(ring, settings(sketch), random)
+      end)
+
+    {fill, random} = fill(rings, rule, outlines, shape, sketch, random)
+
+    {fill ++ stroked(Enum.concat(outlines), shape, shape.color, shape.color_opacity, :none),
+     random}
   end
 
-  defp fill(_corners, _outlines, %{fill: :none}, _sketch, random), do: {[], random}
+  defp fill(_rings, _rule, _outlines, %{fill: :none}, _sketch, random), do: {[], random}
 
-  defp fill(_corners, [outline | _rest], shape, %{fill_style: :solid}, random) do
+  defp fill(_rings, _rule, [[outline | _rest]], shape, %{fill_style: :solid}, random) do
     {[
        %Polygon{points: outline, fill: shape.fill, fill_opacity: shape.fill_opacity, color: :none}
      ], random}
   end
 
-  defp fill(corners, _outlines, shape, sketch, random) do
+  # Several rings filled solid inside each one's first stroke, together by the shape's rule.
+  defp fill(_rings, rule, outlines, shape, %{fill_style: :solid}, random) do
+    {[
+       %Path{
+         rings: Enum.map(outlines, fn [outline | _rest] -> outline end),
+         rule: rule,
+         fill: shape.fill,
+         fill_opacity: shape.fill_opacity,
+         color: :none
+       }
+     ], random}
+  end
+
+  defp fill(rings, rule, _outlines, shape, sketch, random) do
     gap =
-      if sketch.hachure_gap == :auto, do: Hachure.default_gap([corners]), else: sketch.hachure_gap
+      if sketch.hachure_gap == :auto, do: Hachure.default_gap(rings), else: sketch.hachure_gap
 
     angles =
       case sketch.fill_style do
@@ -130,7 +153,7 @@ defmodule GigSketch.Sketch do
       end
 
     angles
-    |> Enum.flat_map(fn angle -> Hachure.lines([corners], gap, angle) end)
+    |> Enum.flat_map(fn angle -> Hachure.lines(rings, gap, angle, rule) end)
     |> Enum.flat_map_reduce(random, fn hachure, random ->
       hachure_line(hachure, shape, sketch, random)
     end)

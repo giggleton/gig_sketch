@@ -93,6 +93,26 @@ defmodule GigSketch.HachureTest do
       end
     end
 
+    # A ring turning as the outer one does adds a turn, so by the winding rule it is no hole; one
+    # turning back takes the turn away again and is.
+    test "by the winding rule leaves clear only a ring turning back" do
+      hole = [{288.0, 216.0}, {432.0, 216.0}, {432.0, 360.0}, {288.0, 360.0}]
+
+      across = fn lines ->
+        lines
+        |> Enum.filter(fn {{_from_x, y}, _to} -> y > 216 and y < 360 end)
+        |> Enum.map(fn {{from_x, _from_y}, {to_x, _to_y}} -> {from_x, to_x} end)
+        |> Enum.uniq()
+      end
+
+      assert across.(Hachure.lines([@square, hole], @gap, 0, :winding)) == [{216.0, 504.0}]
+
+      assert across.(Hachure.lines([@square, Enum.reverse(hole)], @gap, 0, :winding)) ==
+               [{216.0, 288.0}, {432.0, 504.0}]
+
+      assert across.(Hachure.lines([@square, hole], @gap, 0)) == [{216.0, 288.0}, {432.0, 504.0}]
+    end
+
     test "draws nothing for a shape with no height across the lines" do
       assert Hachure.lines([[{0.0, 10.0}, {100.0, 10.0}]], @gap, 0) == []
       assert Hachure.lines([[{0, 10}, {100, 10.0}]], @gap, 0) == []

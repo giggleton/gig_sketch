@@ -29,6 +29,23 @@ defmodule GigSketch.LayersTest do
                 }
             end)
 
+  # A map's features, as Elixir's JSON module decodes GeoJSON's: a square with a square hole, a
+  # line and a point, in longitude and latitude.
+  @features %{
+    "geometry" => [
+      %{
+        "type" => "Polygon",
+        "coordinates" => [
+          [[-120, 35], [-105, 35], [-105, 45], [-120, 45], [-120, 35]],
+          [[-115, 38], [-110, 38], [-110, 42], [-115, 42], [-115, 38]]
+        ]
+      },
+      %{"type" => "LineString", "coordinates" => [[-100, 36], [-95, 40], [-90, 37]]},
+      %{"type" => "Point", "coordinates" => [-95, 44]}
+    ],
+    "name" => ["ring", "line", "point"]
+  }
+
   # Every column but the looks, which are ggsketch's, not Giggly's.
   defp rows(plot) do
     frame = Giggly.layer_data(plot)
@@ -61,6 +78,7 @@ defmodule GigSketch.LayersTest do
       {:freqpoly, along, [bins: 4]},
       {:step, points, [direction: :vh]},
       {:segment, Plot.new(@points, %{x: :x, y: :y, xend: :y, yend: :x}), []},
+      {:curve, Plot.new(@ranges, %{x: :lo, y: :y, xend: :hi, yend: :lo}), [curvature: -0.3]},
       {:spoke, points, [angle: 0.5, radius: 1]},
       {:rug, points, [sides: [:top, :right, :bottom, :left]]},
       {:smooth, points, [method: :lm]},
@@ -76,6 +94,8 @@ defmodule GigSketch.LayersTest do
       {:pointrange, ranges, []},
       {:violin, groups, []},
       {:violin, filled_groups, [position: :identity]},
+      {:dotplot, along, [binwidth: 1]},
+      {:dotplot, groups, [binaxis: :y, binwidth: 1, stackdir: :center]},
       {:tile, points, []},
       {:bin_2d, points, [bins: 3]},
       {:hex, points, [bins: 3]},
@@ -83,6 +103,7 @@ defmodule GigSketch.LayersTest do
       {:contour_filled, surface, []},
       {:density_2d, points, []},
       {:density_2d_filled, points, []},
+      {:sf, Plot.new(@features), []},
       {:count, points, []},
       {:jitter, points, [width: 0.2, height: 0.1]},
       {:abline, points, [intercept: [1, 2], slope: 0.5]},
@@ -98,10 +119,15 @@ defmodule GigSketch.LayersTest do
   defp giggly(name, plot, options), do: apply(Plot, :"geom_#{name}", [plot, options])
 
   describe "the layers' rows" do
+    # But a dot plot's `width` binned along x, which nothing reads there, its boxes being its bins:
+    # `geom_dotplot/3` sets 0.9 on every row, as R's `geom_dotplot()` hands `width` to its rows,
+    # where through `Giggly.Plot.layer/3` it stays the stat's, the bin width.
     test "each sets its rows up as Giggly's own function does, given the same options" do
       for {name, plot, options} <- layers() do
-        assert {name, rows(sketched(name, plot, options))} ==
-                 {name, rows(giggly(name, plot, options))}
+        unread = if name == :dotplot and options[:binaxis] != :y, do: [:width], else: []
+
+        assert {name, Map.drop(rows(sketched(name, plot, options)), unread)} ==
+                 {name, Map.drop(rows(giggly(name, plot, options)), unread)}
       end
     end
 
@@ -179,7 +205,7 @@ defmodule GigSketch.LayersTest do
     test "each names itself in its refusals, given the plot alone" do
       bare = Plot.new(@points)
 
-      for {name, _plot, _options} <- layers(), name not in [:function, :abline] do
+      for {name, _plot, _options} <- layers(), name not in [:function, :abline, :sf] do
         assert_raise ArgumentError,
                      ~r/^GigSketch.geom_sketch_#{name}\/3 (runs along y, so it )?needs /,
                      fn ->
@@ -274,6 +300,30 @@ defmodule GigSketch.LayersTest do
     end
   end
 
+  describe "a map's features" do
+    # Golden: ggplot2 4.0.3's `geom_sf()` ends `c(layer_sf(...), coord_sf(default = TRUE))`.
+    test "are drawn as a map unless a coordinate system is chosen, before or after" do
+      map = @features |> Plot.new() |> GigSketch.geom_sketch_sf()
+      assert map.coord == Plot.geom_sf(Plot.new(@features)).coord
+
+      for plot <- [
+            @features |> Plot.new() |> Plot.coord_cartesian() |> GigSketch.geom_sketch_sf(),
+            @features |> Plot.new() |> GigSketch.geom_sketch_sf() |> Plot.coord_cartesian()
+          ] do
+        assert plot.coord == Plot.coord_cartesian(Plot.new()).coord
+      end
+    end
+
+    # Golden: ggsketch 2.0.0, `geom_sketch_sf()`'s formals: `inherit.aes = FALSE`.
+    test "take nothing from the plot's mapping unless told to" do
+      plot = Plot.new(@features, %{fill: :name})
+      fills = fn layer -> layer |> Giggly.layer_data() |> DataFrame.pull(:fill) |> Enum.uniq() end
+
+      assert fills.(GigSketch.geom_sketch_sf(plot)) == ["#A6A6A6"]
+      assert length(fills.(GigSketch.geom_sketch_sf(plot, inherit_aes: true))) == 3
+    end
+  end
+
   describe "the layers' looks and sketch" do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), each geom's default_aes.
     test "each takes ggsketch's colours where they are its own" do
@@ -288,10 +338,13 @@ defmodule GigSketch.LayersTest do
             {GigSketch.geom_sketch_boxplot(groups), "#333333", :none},
             {GigSketch.geom_sketch_crossbar(ranges), "#000000", :none},
             {GigSketch.geom_sketch_smooth(points, method: :lm), "#3366FF", "#999999"},
-            {GigSketch.geom_sketch_tile(points), :none, "#A6A6A6"}
+            {GigSketch.geom_sketch_tile(points), :none, "#A6A6A6"},
+            {GigSketch.geom_sketch_dotplot(Plot.new(@points, %{x: :x})), "#000000", "#000000"}
           ] do
         assert {look(layer, :color), look(layer, :fill)} == {color, fill}
       end
+
+      assert look(GigSketch.geom_sketch_dotplot(Plot.new(@points, %{x: :x})), :stroke) == 0.5
 
       # A hexagon's fill is its count's, through the fill scale; its outline is ggsketch's none.
       assert look(GigSketch.geom_sketch_hex(points, bins: 3), :color) == :none
@@ -325,7 +378,9 @@ defmodule GigSketch.LayersTest do
             {GigSketch.SketchViolin, 1, 1, :hachure},
             {GigSketch.SketchBoxplot, 0.8, 1, :solid},
             {GigSketch.SketchCrossbar, 0.7, 1, :solid},
-            {GigSketch.SketchContourFilled, 0.7, 0.5, :solid}
+            {GigSketch.SketchContourFilled, 0.7, 0.5, :solid},
+            {GigSketch.SketchCurve, 1, 1, :none},
+            {GigSketch.SketchSf, 1, 1, :hachure}
           ] do
         fill =
           if Keyword.has_key?(module.options(), :fill_style),
@@ -335,6 +390,10 @@ defmodule GigSketch.LayersTest do
         assert {module, default.(module, :roughness), default.(module, :bowing), fill} ==
                  {module, roughness, bowing, fill_style}
       end
+
+      # A dot is a loop, as a point is, which does not bow.
+      assert default.(GigSketch.SketchDotplot, :roughness) == 0.6
+      refute Keyword.has_key?(GigSketch.SketchDotplot.options(), :bowing)
     end
   end
 

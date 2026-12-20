@@ -16,6 +16,8 @@ mpg = GigDatasets.mpg()
 mtcars = GigDatasets.mtcars()
 economics = GigDatasets.economics()
 faithfuld = GigDatasets.faithfuld()
+msleep = GigDatasets.msleep()
+nc = GigDatasets.nc()
 :ok
 ```
 
@@ -30,7 +32,7 @@ plot on cream paper, its frame by hand if asked.
 A plot is described with `Giggly.Plot` and drawn with `Giggly.to_svg/2`. The setup cell aliases
 `Giggly.Plot`, so the cells write `Plot.new/2`, and installs `kino_giggly`, which draws the plot a
 cell ends with below the cell. The data is `GigDatasets`' copies of R's `mpg`, `mtcars`,
-`economics` and `faithfuld`, bound to those names.
+`economics`, `faithfuld` and `msleep`, and sf's `nc`, bound to those names.
 
 The strokes are drawn from a seed, `seed:`, 1 unless given, so a plot is drawn the same way every
 time it is run.
@@ -248,6 +250,24 @@ mpg
 |> GigSketch.geom_sketch_boxplot(width: 0.15)
 ```
 
+`GigSketch.geom_sketch_dotplot/3` stacks a dot for each row in its bin, binned as
+`Giggly.Plot.geom_dotplot/3` bins them:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :mpg})
+|> GigSketch.geom_sketch_dotplot(binwidth: 1.5)
+```
+
+Binned along y, the stacks spread across each group, here centred on it, the hours each kind of
+mammal sleeps:
+
+```elixir
+msleep
+|> Plot.new(%{x: :vore, y: :sleep_total})
+|> GigSketch.geom_sketch_dotplot(binaxis: :y, stackdir: :center, binwidth: 1)
+```
+
 ## Fits and ranges
 
 `GigSketch.geom_sketch_smooth/3` draws a fitted line with its band hatched:
@@ -375,6 +395,18 @@ mpg
 |> GigSketch.geom_sketch_density_2d(bins: 5)
 ```
 
+## Maps
+
+`GigSketch.geom_sketch_sf/3` draws a map's features, here North Carolina's counties, under
+`Giggly.Plot.coord_sf/2` unless another coordinate system is chosen. Like ggsketch's, it takes
+nothing from the plot's mapping unless `inherit_aes: true`, so the fill is mapped on the layer:
+
+```elixir
+nc
+|> Plot.new()
+|> GigSketch.geom_sketch_sf(%{fill: :AREA}, hachure_gap: 1)
+```
+
 ## Points, jittered and counted
 
 `GigSketch.geom_sketch_jitter/3` moves each point a little, so points at the same place can be
@@ -417,6 +449,23 @@ here the weeks each task of a small plan takes:
 |> GigSketch.geom_sketch_segment(linewidth: 3, colour: "steelblue")
 |> Plot.scale_y_discrete(limits: ["release", "test", "build", "design"])
 |> Plot.labs(x: "week")
+```
+
+`GigSketch.geom_sketch_curve/3` bends each line instead, `curvature:` saying how far and which
+way, here from three cars to the heaviest:
+
+```elixir
+heaviest = %{
+  "wt" => [1.835, 3.19, 3.46],
+  "mpg" => [33.9, 24.4, 18.1],
+  "to_wt" => [5.424, 5.424, 5.424],
+  "to_mpg" => [10.4, 10.4, 10.4]
+}
+
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.geom_sketch_curve(%{xend: :to_wt, yend: :to_mpg}, data: heaviest, curvature: -0.3)
 ```
 
 `GigSketch.geom_sketch_spoke/3` draws a line from each point at its `angle`, in radians, as long

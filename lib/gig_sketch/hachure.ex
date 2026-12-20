@@ -5,8 +5,10 @@ defmodule GigSketch.Hachure do
   # up, before any is drawn rough: the shape turned by minus the angle, crossed by level scan
   # lines on a grid of the gap counted from the box's corner, as ggsketch 2.0.0 places them
   # (`ceiling(lowest / gap) * gap` upward), each scan line's crossings with the shape's edges
-  # paired off left to right, so a ring inside another is a hole (even-odd), and each pair turned
-  # back by the angle. The method is Shihn's 2020 rough.js post's scan-line fill.
+  # paired off left to right, so a ring inside another is a hole (`:evenodd`), or, by the
+  # `:winding` rule, each run of the line the rings wind round at all, counting an edge running up
+  # as one turn and one running down as one back, and each pair turned back by the angle. The
+  # method is Shihn's 2020 rough.js post's scan-line fill.
   #
   # Each crossing is where the edge is at that scan line. ggsketch starts an edge's crossing where
   # the edge is lowest, which is a scan line only when it falls on the grid, so its slanted lines
@@ -40,8 +42,9 @@ defmodule GigSketch.Hachure do
   end
 
   @doc false
-  @spec lines([ring()], number(), number()) :: [segment()]
-  def lines(rings, gap, degrees) when is_list(rings) and gap > 0 and is_number(degrees) do
+  @spec lines([ring()], number(), number(), :evenodd | :winding) :: [segment()]
+  def lines(rings, gap, degrees, rule \\ :evenodd)
+      when is_list(rings) and gap > 0 and is_number(degrees) and rule in [:evenodd, :winding] do
     angle = degrees * :math.pi() / 180
 
     edges =
@@ -53,11 +56,12 @@ defmodule GigSketch.Hachure do
 
     case edges do
       [] -> []
-      edges -> scan(edges, gap, angle)
+      edges -> scan(edges, gap, angle, rule)
     end
   end
 
-  # Each edge not level, as {lowest y, highest y, x at the lowest, x per unit of y}.
+  # Each edge not level, as {lowest y, highest y, x at the lowest, x per unit of y, 1 running up
+  # or -1 running down}.
   defp closed_edges([]), do: []
 
   defp closed_edges([first | _rest] = points) do
@@ -69,33 +73,63 @@ defmodule GigSketch.Hachure do
   defp edge({_from_x, from_y}, {_to_x, to_y}) when from_y == to_y, do: :level
 
   defp edge({_from_x, from_y} = from, {_to_x, to_y} = to) do
-    {{low_x, low_y}, {high_x, high_y}} = if from_y < to_y, do: {from, to}, else: {to, from}
-    {low_y, high_y, low_x, (high_x - low_x) / (high_y - low_y)}
+    {{low_x, low_y}, {high_x, high_y}, turn} =
+      if from_y < to_y, do: {from, to, 1}, else: {to, from, -1}
+
+    {low_y, high_y, low_x, (high_x - low_x) / (high_y - low_y), turn}
   end
 
-  defp scan(edges, gap, angle) do
-    lowest = edges |> Enum.map(fn {low_y, _high_y, _low_x, _slope} -> low_y end) |> Enum.min()
-    highest = edges |> Enum.map(fn {_low_y, high_y, _low_x, _slope} -> high_y end) |> Enum.max()
+  defp scan(edges, gap, angle, rule) do
+    lowest =
+      edges |> Enum.map(fn {low_y, _high_y, _low_x, _slope, _turn} -> low_y end) |> Enum.min()
+
+    highest =
+      edges |> Enum.map(fn {_low_y, high_y, _low_x, _slope, _turn} -> high_y end) |> Enum.max()
+
     first = Float.ceil(lowest / gap) * gap
 
     first
     |> Stream.iterate(fn level -> level + gap end)
     |> Enum.take_while(fn level -> level < highest end)
-    |> Enum.flat_map(fn level -> level_segments(edges, level, angle) end)
+    |> Enum.flat_map(fn level -> level_segments(edges, level, angle, rule) end)
   end
 
-  defp level_segments(edges, level, angle) do
+  defp level_segments(edges, level, angle, rule) do
     edges
-    |> Enum.filter(fn {low_y, high_y, _low_x, _slope} ->
+    |> Enum.filter(fn {low_y, high_y, _low_x, _slope, _turn} ->
       low_y <= level + @tolerance and high_y > level + @tolerance
     end)
-    |> Enum.map(fn {low_y, _high_y, low_x, slope} -> low_x + slope * (level - low_y) end)
+    |> Enum.map(fn {low_y, _high_y, low_x, slope, turn} ->
+      {low_x + slope * (level - low_y), turn}
+    end)
     |> Enum.sort()
-    |> Enum.chunk_every(2, 2, :discard)
+    |> paired(rule)
     |> Enum.filter(fn [left, right] -> right > left + @tolerance end)
     |> Enum.map(fn [left, right] ->
       {turned({left, level}, angle), turned({right, level}, angle)}
     end)
+  end
+
+  # A scan line's crossings, left to right, paired into the runs inside the shape: every other
+  # stretch by the even-odd rule; by the winding rule, from where the count of turns leaves 0 to
+  # where it comes back.
+  defp paired(crossings, :evenodd) do
+    crossings
+    |> Enum.map(fn {place, _turn} -> place end)
+    |> Enum.chunk_every(2, 2, :discard)
+  end
+
+  defp paired(crossings, :winding) do
+    {runs, _count, _start} =
+      Enum.reduce(crossings, {[], 0, nil}, fn {place, turn}, {runs, count, start} ->
+        case {count, count + turn} do
+          {0, _inside} -> {runs, count + turn, place}
+          {_inside, 0} -> {[[start, place] | runs], 0, nil}
+          {_inside, next} -> {runs, next, start}
+        end
+      end)
+
+    Enum.reverse(runs)
   end
 
   defp turned({x, y}, angle) do

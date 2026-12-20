@@ -6,10 +6,11 @@ defmodule GigSketch do
   Each `geom_sketch_*` function draws the marks of the `Giggly.Plot` function of the same name:
   bars and tiles (`geom_sketch_col/3`, `geom_sketch_histogram/3`, `geom_sketch_tile/3`,
   `geom_sketch_hex/3` and the rest), areas (`geom_sketch_area/3`, `geom_sketch_density/3`,
-  `geom_sketch_violin/3`, `geom_sketch_contour_filled/3`), lines (`geom_sketch_line/3`,
-  `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_contour/3`), reference lines
-  (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points as loops
-  (`geom_sketch_point/3`, `geom_sketch_jitter/3`) and summaries (`geom_sketch_boxplot/3`,
+  `geom_sketch_violin/3`, `geom_sketch_contour_filled/3`), a map's features
+  (`geom_sketch_sf/3`), lines (`geom_sketch_line/3`, `geom_sketch_step/3`,
+  `geom_sketch_segment/3`, `geom_sketch_curve/3`, `geom_sketch_contour/3`), reference lines
+  (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points and dots as loops
+  (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`) and summaries (`geom_sketch_boxplot/3`,
   `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`). Each adds a layer to a `Giggly.Plot`, through
   `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand, so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
@@ -343,6 +344,26 @@ defmodule GigSketch do
   end
 
   @doc """
+  Adds a layer of curves drawn by hand, each row's from its `x` and `y` to its `xend` and `yend`,
+  bending as `Giggly.Plot.geom_curve/3` bends them, worked out at the panel's size and then drawn
+  by hand.
+
+  It needs `:x`, `:y`, `:xend` and `:yend`, and takes `curvature:`, `angle:`, `ncp:` and
+  `arrow:`, beside the hand's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_curve(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_curve(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_curve(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_curve(plot, %{}, options)
+
+  def geom_sketch_curve(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchCurve}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_curve/3")
+  end
+
+  @doc """
   Adds a layer of spokes drawn by hand, each row's from its `x` and `y` in the direction of its
   `angle` for its `radius`, as `Giggly.Plot.geom_spoke/3` draws them.
 
@@ -618,6 +639,27 @@ defmodule GigSketch do
   end
 
   @doc """
+  Adds a dot plot drawn by hand: the rows binned along `x`, or along `y` with `binaxis: :y`, and
+  a stack of dots in each bin, one per row, as `Giggly.Plot.geom_dotplot/3` bins and stacks them,
+  each dot a loop, black unless coloured.
+
+  It needs `:x`, and `:y` binned along y, and takes the dot plot's options (`binwidth:`,
+  `method:`, `stackdir:`, `dotsize:` and the rest), beside the hand's options and Giggly's options
+  for the marks.
+  """
+  @spec geom_sketch_dotplot(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_dotplot(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_dotplot(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_dotplot(plot, %{}, options)
+
+  def geom_sketch_dotplot(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:bindot, GigSketch.SketchDotplot}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_dotplot/3")
+  end
+
+  @doc """
   Adds a layer of tiles drawn by hand, each centred on its row's `x` and `y`, as
   `Giggly.Plot.geom_tile/3` draws them.
 
@@ -710,6 +752,37 @@ defmodule GigSketch do
       when is_map(mapping) and is_list(options) do
     components = {:contour_filled, GigSketch.SketchContourFilled}
     layer(plot, mapping, options, components, "GigSketch.geom_sketch_contour_filled/3")
+  end
+
+  @doc """
+  Adds a layer of a map's features drawn by hand, as `Giggly.Plot.geom_sf/3` draws them: a
+  polygon outlined by hand and hatched, its holes left clear, a line drawn by hand and a point as
+  a loop, each from the table's `"geometry"` column unless a mapping maps another. It takes
+  nothing from the plot's mapping unless given `inherit_aes: true`, as ggsketch's draws only its
+  own, and draws the plot as a map in longitude and latitude where no coordinate function chooses
+  another, as `Giggly.Plot.geom_sf/3` does.
+
+  It takes the map's options, beside the hand's and the fill's options and Giggly's options for
+  the marks.
+  """
+  @spec geom_sketch_sf(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_sf(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_sf(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_sf(plot, %{}, options)
+
+  def geom_sketch_sf(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:sf, GigSketch.SketchSf}
+
+    plot
+    |> layer(
+      mapping,
+      Keyword.put_new(options, :inherit_aes, false),
+      components,
+      "GigSketch.geom_sketch_sf/3"
+    )
+    |> Plot.coord_sf(crs: 4326, default: true)
   end
 
   @doc """

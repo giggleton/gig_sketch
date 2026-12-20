@@ -26,13 +26,14 @@ The layers, each named for the Giggly function whose marks it draws:
 - areas: `geom_sketch_area/3`, `geom_sketch_ribbon/3`, `geom_sketch_density/3`,
   `geom_sketch_polygon/3`, `geom_sketch_violin/3`, `geom_sketch_contour_filled/3` and
   `geom_sketch_density_2d_filled/3`;
+- a map's features: `geom_sketch_sf/3`, a polygon's holes left clear;
 - lines: `geom_sketch_line/3`, `geom_sketch_path/3`, `geom_sketch_step/3`,
   `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_segment/3`,
-  `geom_sketch_spoke/3`, `geom_sketch_rug/3`, `geom_sketch_quantile/3`, `geom_sketch_contour/3`,
+  `geom_sketch_curve/3`, `geom_sketch_spoke/3`, `geom_sketch_rug/3`, `geom_sketch_quantile/3`, `geom_sketch_contour/3`,
   `geom_sketch_density_2d/3` and `geom_sketch_qq_line/3`;
 - reference lines: `geom_sketch_abline/3`, `geom_sketch_hline/3` and `geom_sketch_vline/3`;
-- points, as loops: `geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_count/3` and
-  `geom_sketch_qq/3`;
+- points and dots, as loops: `geom_sketch_point/3`, `geom_sketch_jitter/3`,
+  `geom_sketch_count/3`, `geom_sketch_qq/3` and `geom_sketch_dotplot/3`;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`.
 

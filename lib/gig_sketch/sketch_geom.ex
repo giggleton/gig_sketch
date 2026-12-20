@@ -102,6 +102,17 @@ defmodule GigSketch.SketchGeom do
           )
 
       @impl Giggly.Geom
+      def row_defaults(geom, frame, element),
+        do:
+          GigSketch.SketchGeom.row_defaults(
+            geom.delegate,
+            frame,
+            element,
+            unquote(kind),
+            unquote(looks)
+          )
+
+      @impl Giggly.Geom
       def setup_params(geom, frame),
         do: %{geom | delegate: Giggly.Geom.setup_params(geom.delegate, frame)}
 
@@ -226,17 +237,34 @@ defmodule GigSketch.SketchGeom do
   @doc false
   @spec default_aesthetics(Geom.t(), Geom.element(), kind(), :sketch | keyword()) :: keyword()
   def default_aesthetics(delegate, element, kind, looks) do
-    sketched =
-      cond do
-        looks != :sketch -> looks
-        kind == :filled -> [color: "#000000", fill: "#A6A6A6", linewidth: 0.5]
-        true -> [color: "#000000"]
-      end
+    sketched = sketched_looks(kind, looks)
 
     delegate
     |> Geom.default_aesthetics(element)
     |> Enum.map(fn {aesthetic, value} -> {aesthetic, Keyword.get(sketched, aesthetic, value)} end)
   end
+
+  # The delegate's defaults for each row, where it gives them row by row as a map's features take
+  # their own kind's (`Giggly.Geom.row_defaults/3`), with ggsketch's over every row of each.
+  @doc false
+  @spec row_defaults(Geom.t(), Giggly.DataFrame.t(), Geom.element(), kind(), :sketch | keyword()) ::
+          [{atom(), list()}]
+  def row_defaults(delegate, frame, element, kind, looks) do
+    sketched = sketched_looks(kind, looks)
+
+    delegate
+    |> Geom.row_defaults(frame, element)
+    |> Enum.map(fn {aesthetic, values} ->
+      case Keyword.fetch(sketched, aesthetic) do
+        {:ok, value} -> {aesthetic, List.duplicate(value, length(values))}
+        :error -> {aesthetic, values}
+      end
+    end)
+  end
+
+  defp sketched_looks(:filled, :sketch), do: [color: "#000000", fill: "#A6A6A6", linewidth: 0.5]
+  defp sketched_looks(_kind, :sketch), do: [color: "#000000"]
+  defp sketched_looks(_kind, looks), do: looks
 
   # What the delegate drew, handed to the geom's sketch to be drawn by hand; none draws nothing.
   @doc false

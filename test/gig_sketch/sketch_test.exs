@@ -1,7 +1,7 @@
 defmodule GigSketch.SketchTest do
   use ExUnit.Case, async: true
 
-  alias Giggly.Drawing.{Circle, Line, Polygon, Rectangle, Segment}
+  alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
   alias Giggly.Plot
   alias GigSketch.{Hachure, Sketch}
 
@@ -117,6 +117,32 @@ defmodule GigSketch.SketchTest do
 
       assert %Polygon{fill: "#FF0000", color: :none} = fill
       assert fill.points == first.points
+    end
+
+    # A path's rings are each outlined by hand, and its hachure crosses them together by its
+    # rule, its gap worked out from all of them; solid, it is filled inside each ring's first
+    # stroke by its rule.
+    test "draws a path's rings each by hand, filled together by its rule" do
+      hole = [{288.0, 216.0}, {432.0, 216.0}, {432.0, 360.0}, {288.0, 360.0}]
+
+      for rule <- [:evenodd, :winding] do
+        path = %Path{rings: [@corners, Enum.reverse(hole)], rule: rule, fill: "#FF0000"}
+        drawn = Sketch.restyle(%Sketch{roughness: 0}, [path], @size)
+        {hachure, outline} = Enum.split_while(drawn, fn line -> line.color == "#FF0000" end)
+
+        assert Enum.map(hachure, fn line -> List.to_tuple(line.points) end) ==
+                 Hachure.lines([@corners, Enum.reverse(hole)], 28.8, 45, rule)
+
+        assert length(outline) == 4
+      end
+
+      path = %Path{rings: [@corners, hole], rule: :winding, fill: "#FF0000"}
+
+      [fill, first, _second, inner, _inner_second] =
+        Sketch.restyle(%Sketch{fill_style: :solid}, [path], @size)
+
+      assert %Path{fill: "#FF0000", color: :none, rule: :winding} = fill
+      assert fill.rings == [first.points, inner.points]
     end
 
     test "draws no fill for a shape with none, and no outline for one with no colour" do
