@@ -46,7 +46,11 @@ defmodule GigSketch.SketchGeom do
   defmacro __using__(options) do
     delegate = Keyword.fetch!(options, :delegate)
     kind = Keyword.fetch!(options, :kind)
-    roughness = Keyword.fetch!(options, :roughness)
+    defaults = Keyword.take(options, [:roughness, :bowing, :fill_style])
+    looks = Keyword.get(options, :looks, :sketch)
+    # Giggly's own geoms state their marks' widths beside their functions, out of a plugin's
+    # reach, so a sketched geom whose delegate's marks have one (a bar's, a violin's) says so.
+    own_width = Keyword.get(options, :own_width, false)
 
     quote do
       use Giggly.Geom
@@ -58,7 +62,7 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def options,
-        do: GigSketch.SketchGeom.options(unquote(delegate), unquote(kind), unquote(roughness))
+        do: GigSketch.SketchGeom.options(unquote(delegate), unquote(kind), unquote(defaults))
 
       @impl Giggly.Geom
       def new(options) do
@@ -89,7 +93,13 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def default_aesthetics(geom, element),
-        do: GigSketch.SketchGeom.default_aesthetics(geom.delegate, element, unquote(kind))
+        do:
+          GigSketch.SketchGeom.default_aesthetics(
+            geom.delegate,
+            element,
+            unquote(kind),
+            unquote(looks)
+          )
 
       @impl Giggly.Geom
       def setup_params(geom, frame),
@@ -110,23 +120,28 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def key_size(geom, key, context), do: Giggly.Geom.key_size(geom.delegate, key, context)
+
+      @impl Giggly.Geom
+      def own_width?, do: unquote(own_width)
     end
   end
 
   # The options a sketched geom takes: its delegate's, then the sketch's, its fill's where its
-  # marks are filled; a point's loops do not bow, so it takes no `bowing:`.
+  # marks are filled; a point's loops do not bow, so it takes no `bowing:`. `defaults` gives the
+  # geom's own roughness, and its bowing and fill style where they are not ggsketch's usual 1 and
+  # `:hachure`, as ggsketch's layers each take their own.
   @doc false
-  @spec options(module(), kind(), number()) :: keyword()
-  def options(delegate, kind, roughness) do
+  @spec options(module(), kind(), keyword()) :: keyword()
+  def options(delegate, kind, defaults) do
     sketch = [
       roughness: [
         type: {:custom, __MODULE__, :validate_non_negative, []},
-        default: roughness,
+        default: Keyword.fetch!(defaults, :roughness),
         doc: "How rough each stroke is, 0 or more: 0 draws it straight."
       ],
       bowing: [
         type: {:custom, __MODULE__, :validate_non_negative, []},
-        default: 1,
+        default: Keyword.get(defaults, :bowing, 1),
         doc: "How far each stroke bows out across its middle, times its roughness, 0 or more."
       ],
       n_passes: [
@@ -144,7 +159,7 @@ defmodule GigSketch.SketchGeom do
     fill = [
       fill_style: [
         type: {:in, [:hachure, :cross_hatch, :solid]},
-        default: :hachure,
+        default: Keyword.get(defaults, :fill_style, :hachure),
         doc:
           "How a mark is filled: `:hachure`, parallel lines; `:cross_hatch`, lines both ways; " <>
             "`:solid`."
@@ -204,15 +219,19 @@ defmodule GigSketch.SketchGeom do
   defp field(option, value), do: {option, value}
 
   # The delegate's defaults with ggsketch's over them: a black outline 0.5 mm wide round a grey65
-  # fill for a filled mark, black for a line or a point. `Giggly.Geom.default_aesthetics/2` puts
-  # the theme's colour and fill over these, where it gives them.
+  # fill for a filled mark, black for a line or a point, unless the geom gives its own looks, as
+  # ggsketch's layers each give theirs (a violin's grey20 outline round a grey70 fill).
+  # `Giggly.Geom.default_aesthetics/2` puts the theme's colour and fill over these, where it gives
+  # them.
   @doc false
-  @spec default_aesthetics(Geom.t(), Geom.element(), kind()) :: keyword()
-  def default_aesthetics(delegate, element, kind) do
+  @spec default_aesthetics(Geom.t(), Geom.element(), kind(), :sketch | keyword()) :: keyword()
+  def default_aesthetics(delegate, element, kind, looks \\ :sketch) do
     sketched =
-      if kind == :filled,
-        do: [color: "#000000", fill: "#A6A6A6", linewidth: 0.5],
-        else: [color: "#000000"]
+      cond do
+        looks != :sketch -> looks
+        kind == :filled -> [color: "#000000", fill: "#A6A6A6", linewidth: 0.5]
+        true -> [color: "#000000"]
+      end
 
     delegate
     |> Geom.default_aesthetics(element)

@@ -3,9 +3,14 @@ defmodule GigSketch do
   Hand-drawn layers and themes for Giggly: marks drawn as if by pen, their lines wobbling and
   bowing, drawn over more than once, and their fills hatched.
 
-  `geom_sketch_col/3` and `geom_sketch_bar/3` draw bars, `geom_sketch_rect/3` rectangles,
-  `geom_sketch_polygon/3` polygons, `geom_sketch_line/3` and `geom_sketch_path/3` lines and
-  paths, and `geom_sketch_point/3` points as loops. Each adds a layer to a `Giggly.Plot`, through
+  Each `geom_sketch_*` function draws the marks of the `Giggly.Plot` function of the same name:
+  bars and tiles (`geom_sketch_col/3`, `geom_sketch_histogram/3`, `geom_sketch_tile/3`,
+  `geom_sketch_hex/3` and the rest), areas (`geom_sketch_area/3`, `geom_sketch_density/3`,
+  `geom_sketch_violin/3`, `geom_sketch_contour_filled/3`), lines (`geom_sketch_line/3`,
+  `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_contour/3`), reference lines
+  (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points as loops
+  (`geom_sketch_point/3`, `geom_sketch_jitter/3`) and summaries (`geom_sketch_boxplot/3`,
+  `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`). Each adds a layer to a `Giggly.Plot`, through
   `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand, so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
   `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
@@ -189,6 +194,701 @@ defmodule GigSketch do
   end
 
   @doc """
+  Adds a layer of areas drawn by hand, each group's from 0 up to its `y`, as
+  `Giggly.Plot.geom_area/3` draws them.
+
+  It needs `:x` and `:y`, beside the hand's and the fill's options and Giggly's options for the
+  marks.
+  """
+  @spec geom_sketch_area(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_area(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_area(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_area(plot, %{}, options)
+
+  def geom_sketch_area(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchArea}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_area/3")
+  end
+
+  @doc """
+  Adds a layer of ribbons drawn by hand, each group's from its `ymin` to its `ymax`, as
+  `Giggly.Plot.geom_ribbon/3` draws them.
+
+  It needs `:x`, `:ymin` and `:ymax`, beside the hand's and the fill's options and Giggly's
+  options for the marks.
+  """
+  @spec geom_sketch_ribbon(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_ribbon(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_ribbon(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_ribbon(plot, %{}, options)
+
+  def geom_sketch_ribbon(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchRibbon}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_ribbon/3")
+  end
+
+  @doc """
+  Adds a layer of densities drawn by hand, each group's density estimate along `x` as an area, as
+  `Giggly.Plot.geom_density/3` draws them.
+
+  It needs `:x`, and takes the density's options, beside the hand's and the fill's options and
+  Giggly's options for the marks.
+  """
+  @spec geom_sketch_density(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_density(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_density(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_density(plot, %{}, options)
+
+  def geom_sketch_density(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:density, GigSketch.SketchDensity}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_density/3")
+  end
+
+  @doc """
+  Adds a layer of bars drawn by hand counting the rows in each bin of `x`, stacked unless another
+  `position:` is given, as `Giggly.Plot.geom_histogram/3` draws them.
+
+  It needs `:x`, and takes the binning's options, `bins:`, `binwidth:` and the rest, beside the
+  hand's and the fill's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_histogram(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_histogram(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_histogram(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_histogram(plot, %{}, options)
+
+  def geom_sketch_histogram(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:bin, GigSketch.SketchBar}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :position, :stack),
+      components,
+      "GigSketch.geom_sketch_histogram/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of lines drawn by hand through the number of rows in each bin of `x`, as
+  `Giggly.Plot.geom_freqpoly/3` draws them.
+
+  It needs `:x`, and takes the binning's options, beside the hand's options and Giggly's options
+  for the marks.
+  """
+  @spec geom_sketch_freqpoly(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_freqpoly(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_freqpoly(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_freqpoly(plot, %{}, options)
+
+  def geom_sketch_freqpoly(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    # A bin of no rows at each end, so the line starts and ends at 0, as a frequency polygon's do.
+    components = {:bin, GigSketch.SketchPath}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :pad, true),
+      components,
+      "GigSketch.geom_sketch_freqpoly/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of stairs drawn by hand, each group's through its rows in order of `x`, as
+  `Giggly.Plot.geom_step/3` draws them.
+
+  It needs `:x` and `:y`, and takes `direction:`, beside the hand's options and Giggly's options
+  for the marks.
+  """
+  @spec geom_sketch_step(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_step(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_step(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_step(plot, %{}, options)
+
+  def geom_sketch_step(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchStep}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_step/3")
+  end
+
+  @doc """
+  Adds a layer of segments drawn by hand, each row's from its `x` and `y` to its `xend` and
+  `yend`, as `Giggly.Plot.geom_segment/3` draws them.
+
+  It needs `:x`, `:y`, `:xend` and `:yend`, and takes `arrow:`, beside the hand's options and
+  Giggly's options for the marks.
+  """
+  @spec geom_sketch_segment(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_segment(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_segment(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_segment(plot, %{}, options)
+
+  def geom_sketch_segment(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchSegment}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_segment/3")
+  end
+
+  @doc """
+  Adds a layer of spokes drawn by hand, each row's from its `x` and `y` in the direction of its
+  `angle` for its `radius`, as `Giggly.Plot.geom_spoke/3` draws them.
+
+  It needs `:x`, `:y`, `:angle` and `:radius`, beside the hand's options and Giggly's options for
+  the marks.
+  """
+  @spec geom_sketch_spoke(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_spoke(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_spoke(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_spoke(plot, %{}, options)
+
+  def geom_sketch_spoke(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchSpoke}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_spoke/3")
+  end
+
+  @doc """
+  Adds a layer of rugs drawn by hand, a short line at the panel's edge for each row's `x` or `y`,
+  as `Giggly.Plot.geom_rug/3` draws them.
+
+  It needs `:x` or `:y`, and takes `sides:` and `length:`, beside the hand's options and Giggly's
+  options for the marks.
+  """
+  @spec geom_sketch_rug(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_rug(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_rug(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_rug(plot, %{}, options)
+
+  def geom_sketch_rug(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchRug}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_rug/3")
+  end
+
+  @doc """
+  Adds a layer of smooths drawn by hand, each group's fitted curve and its band, as
+  `Giggly.Plot.geom_smooth/3` draws them.
+
+  It needs `:x` and `:y`, and takes the fit's options, `method:`, `se:` and the rest, beside the
+  hand's and the fill's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_smooth(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_smooth(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_smooth(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_smooth(plot, %{}, options)
+
+  def geom_sketch_smooth(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:smooth, GigSketch.SketchSmooth}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_smooth/3")
+  end
+
+  @doc """
+  Adds a layer of quantile regression lines drawn by hand, as `Giggly.Plot.geom_quantile/3` draws
+  them.
+
+  It needs `:x` and `:y`, and takes `quantiles:`, beside the hand's options and Giggly's options
+  for the marks.
+  """
+  @spec geom_sketch_quantile(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_quantile(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_quantile(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_quantile(plot, %{}, options)
+
+  def geom_sketch_quantile(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:quantile, GigSketch.SketchQuantile}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_quantile/3")
+  end
+
+  @doc """
+  Adds a layer of quantile-quantile points drawn by hand, each row's `sample` against the
+  distribution's quantiles, as `Giggly.Plot.geom_qq/3` draws them.
+
+  It needs `:sample`, and takes `distribution:`, beside the hand's options and Giggly's options
+  for the marks.
+  """
+  @spec geom_sketch_qq(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_qq(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_qq(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_qq(plot, %{}, options)
+
+  def geom_sketch_qq(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:qq, GigSketch.SketchPoint}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_qq/3")
+  end
+
+  @doc """
+  Adds a layer of quantile-quantile lines drawn by hand, through each group's first and third
+  quartiles, as `Giggly.Plot.geom_qq_line/3` draws them.
+
+  It needs `:sample`, and takes `distribution:` and `line_p:`, beside the hand's options and
+  Giggly's options for the marks.
+  """
+  @spec geom_sketch_qq_line(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_qq_line(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_qq_line(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_qq_line(plot, %{}, options)
+
+  def geom_sketch_qq_line(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:qq_line, GigSketch.SketchQqLine}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_qq_line/3")
+  end
+
+  @doc """
+  Adds a layer of a function of `x` drawn by hand, as `Giggly.Plot.geom_function/3` draws them.
+
+  It takes `fun:`, the function, and `xlim:` and `n:`, beside the hand's options and Giggly's
+  options for the marks.
+  """
+  @spec geom_sketch_function(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_function(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_function(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_function(plot, %{}, options)
+
+  def geom_sketch_function(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:function, GigSketch.SketchPath}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_function/3")
+  end
+
+  @doc """
+  Adds a layer of box plots drawn by hand, each group's quartiles, whiskers and outliers, dodged
+  unless another `position:` is given, as `Giggly.Plot.geom_boxplot/3` draws them.
+
+  It needs `:x` or `:y` and the other's groups, and takes the box plot's options, beside the
+  hand's and the fill's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_boxplot(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_boxplot(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_boxplot(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_boxplot(plot, %{}, options)
+
+  def geom_sketch_boxplot(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:boxplot, GigSketch.SketchBoxplot}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :position, :dodge2),
+      components,
+      "GigSketch.geom_sketch_boxplot/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of crossbars drawn by hand, a box from each row's `ymin` to its `ymax` with a line
+  at its `y`, as `Giggly.Plot.geom_crossbar/3` draws them, but half a unit wide unless `width:` is
+  given.
+
+  It needs `:x`, `:y`, `:ymin` and `:ymax`, beside the hand's and the fill's options and Giggly's
+  options for the marks.
+  """
+  @spec geom_sketch_crossbar(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_crossbar(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_crossbar(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_crossbar(plot, %{}, options)
+
+  def geom_sketch_crossbar(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    # Half a unit wide unless `width:` says otherwise, as ggsketch draws them.
+    components = {:identity, GigSketch.SketchCrossbar}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :width, 0.5),
+      components,
+      "GigSketch.geom_sketch_crossbar/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of error bars drawn by hand, from each row's `ymin` to its `ymax`, as
+  `Giggly.Plot.geom_errorbar/3` draws them, but half a unit wide unless `width:` is given.
+
+  It needs `:x`, `:ymin` and `:ymax`, beside the hand's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_errorbar(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_errorbar(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_errorbar(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_errorbar(plot, %{}, options)
+
+  def geom_sketch_errorbar(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    # Half a unit wide unless `width:` says otherwise, as ggsketch draws them.
+    components = {:identity, GigSketch.SketchErrorbar}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :width, 0.5),
+      components,
+      "GigSketch.geom_sketch_errorbar/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of line ranges drawn by hand, a line from each row's `ymin` to its `ymax`, as
+  `Giggly.Plot.geom_linerange/3` draws them.
+
+  It needs `:x`, `:ymin` and `:ymax`, beside the hand's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_linerange(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_linerange(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_linerange(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_linerange(plot, %{}, options)
+
+  def geom_sketch_linerange(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchLinerange}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_linerange/3")
+  end
+
+  @doc """
+  Adds a layer of point ranges drawn by hand, a line from each row's `ymin` to its `ymax` and a
+  point at its `y`, as `Giggly.Plot.geom_pointrange/3` draws them.
+
+  It needs `:x`, `:y`, `:ymin` and `:ymax`, beside the hand's options and Giggly's options for the
+  marks.
+  """
+  @spec geom_sketch_pointrange(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_pointrange(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_pointrange(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_pointrange(plot, %{}, options)
+
+  def geom_sketch_pointrange(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchPointrange}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_pointrange/3")
+  end
+
+  @doc """
+  Adds a layer of violins drawn by hand, each group's densities along `y`, dodged unless another
+  `position:` is given, as `Giggly.Plot.geom_violin/3` draws them.
+
+  It needs `:x` and `:y`, and takes the violin's options, beside the hand's and the fill's options
+  and Giggly's options for the marks.
+  """
+  @spec geom_sketch_violin(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_violin(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_violin(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_violin(plot, %{}, options)
+
+  def geom_sketch_violin(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:ydensity, GigSketch.SketchViolin}
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put_new(options, :position, :dodge),
+      components,
+      "GigSketch.geom_sketch_violin/3"
+    )
+  end
+
+  @doc """
+  Adds a layer of tiles drawn by hand, each centred on its row's `x` and `y`, as
+  `Giggly.Plot.geom_tile/3` draws them.
+
+  It needs `:x` and `:y`, and takes `width:` and `height:`, beside the hand's and the fill's
+  options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_tile(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_tile(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_tile(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_tile(plot, %{}, options)
+
+  def geom_sketch_tile(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchTile}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_tile/3")
+  end
+
+  @doc """
+  Adds a layer of tiles drawn by hand counting the rows in each rectangle of `x` and `y`, as
+  `Giggly.Plot.geom_bin_2d/3` draws them.
+
+  It needs `:x` and `:y`, and takes the binning's options, beside the hand's and the fill's
+  options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_bin_2d(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_bin_2d(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_bin_2d(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_bin_2d(plot, %{}, options)
+
+  def geom_sketch_bin_2d(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:bin_2d, GigSketch.SketchTile}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_bin_2d/3")
+  end
+
+  @doc """
+  Adds a layer of hexagons drawn by hand counting the rows in each, as `Giggly.Plot.geom_hex/3`
+  draws them.
+
+  It needs `:x` and `:y`, and takes the binning's options, beside the hand's and the fill's
+  options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_hex(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_hex(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_hex(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_hex(plot, %{}, options)
+
+  def geom_sketch_hex(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:bin_hex, GigSketch.SketchHex}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_hex/3")
+  end
+
+  @doc """
+  Adds a layer of contour lines drawn by hand through a surface's `z`, as
+  `Giggly.Plot.geom_contour/3` draws them.
+
+  It needs `:x`, `:y` and `:z`, and takes the contours' options, `bins:`, `binwidth:` and
+  `breaks:`, beside the hand's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_contour(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_contour(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_contour(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_contour(plot, %{}, options)
+
+  def geom_sketch_contour(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:contour, GigSketch.SketchContour}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_contour/3")
+  end
+
+  @doc """
+  Adds a layer of the bands between a surface's contours, drawn by hand, solid unless
+  `fill_style:` says otherwise, as `Giggly.Plot.geom_contour_filled/3` draws them.
+
+  It needs `:x`, `:y` and `:z`, and takes the contours' options, beside the hand's and the fill's
+  options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_contour_filled(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_contour_filled(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_contour_filled(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_contour_filled(plot, %{}, options)
+
+  def geom_sketch_contour_filled(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:contour_filled, GigSketch.SketchContourFilled}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_contour_filled/3")
+  end
+
+  @doc """
+  Adds a layer of contours drawn by hand through the 2D density of `x` and `y`, as
+  `Giggly.Plot.geom_density_2d/3` draws them.
+
+  It needs `:x` and `:y`, and takes the density's options, beside the hand's options and Giggly's
+  options for the marks.
+  """
+  @spec geom_sketch_density_2d(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_density_2d(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_density_2d(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_density_2d(plot, %{}, options)
+
+  def geom_sketch_density_2d(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:density_2d, GigSketch.SketchDensity2d}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_density_2d/3")
+  end
+
+  @doc """
+  Adds a layer of the bands between the 2D density's contours, drawn by hand, solid unless
+  `fill_style:` says otherwise, as `Giggly.Plot.geom_density_2d_filled/3` draws them.
+
+  It needs `:x` and `:y`, and takes the density's options, beside the hand's and the fill's
+  options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_density_2d_filled(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_density_2d_filled(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_density_2d_filled(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_density_2d_filled(plot, %{}, options)
+
+  def geom_sketch_density_2d_filled(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:density_2d_filled, GigSketch.SketchContourFilled}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_density_2d_filled/3")
+  end
+
+  @doc """
+  Adds a layer of points drawn by hand counting the rows at each place, sized by the count, as
+  `Giggly.Plot.geom_count/3` draws them.
+
+  It needs `:x` and `:y`, beside the hand's options and Giggly's options for the marks.
+  """
+  @spec geom_sketch_count(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_count(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_count(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_count(plot, %{}, options)
+
+  def geom_sketch_count(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:sum, GigSketch.SketchPoint}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_count/3")
+  end
+
+  @doc """
+  Adds a layer of sloped reference lines drawn by hand, as `Giggly.Plot.geom_abline/3` draws them:
+  each through its `intercept` at a `slope`, from `intercept:` and `slope:`, a number or a list of
+  them, 0 and 1 where one is left out, or from a mapping of both.
+
+  It takes the hand's options beside Giggly's options for the marks.
+
+      iex> frame =
+      ...>   %{"x" => [1, 2], "y" => [3, 4]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_abline(intercept: [1, 2])
+      ...>   |> Giggly.layer_data()
+      iex> Giggly.DataFrame.pull(frame, :slope)
+      [1.0, 1.0]
+  """
+  @spec geom_sketch_abline(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_abline(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_abline(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_abline(plot, %{}, options)
+
+  def geom_sketch_abline(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    places = [intercept: 0.0, slope: 1.0]
+    function = "GigSketch.geom_sketch_abline/3"
+    reference(plot, mapping, options, places, GigSketch.SketchAbline, function)
+  end
+
+  @doc """
+  Adds a layer of level reference lines drawn by hand, as `Giggly.Plot.geom_hline/3` draws them:
+  one at each of `yintercept:`, a number or a list of them, or at each row's mapped `yintercept`.
+
+  It takes the hand's options beside Giggly's options for the marks.
+  """
+  @spec geom_sketch_hline(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_hline(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_hline(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_hline(plot, %{}, options)
+
+  def geom_sketch_hline(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options),
+      do:
+        reference(
+          plot,
+          mapping,
+          options,
+          [yintercept: nil],
+          GigSketch.SketchHline,
+          "GigSketch.geom_sketch_hline/3"
+        )
+
+  @doc """
+  Adds a layer of upright reference lines drawn by hand, as `Giggly.Plot.geom_vline/3` draws
+  them: one at each of `xintercept:`, a number or a list of them, or at each row's mapped
+  `xintercept`.
+
+  It takes the hand's options beside Giggly's options for the marks.
+  """
+  @spec geom_sketch_vline(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_vline(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_vline(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_vline(plot, %{}, options)
+
+  def geom_sketch_vline(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options),
+      do:
+        reference(
+          plot,
+          mapping,
+          options,
+          [xintercept: nil],
+          GigSketch.SketchVline,
+          "GigSketch.geom_sketch_vline/3"
+        )
+
+  @doc """
+  Adds a layer of points drawn by hand, each moved a little at random from its place, as
+  `Giggly.Plot.geom_jitter/3` moves them: up to `width:` either way along `x` and `height:` along
+  `y`, 40% of the data's resolution unless given, or by `position:` in their place.
+
+  It needs `:x` and `:y`, and takes the hand's options beside Giggly's options for the marks.
+  """
+  @spec geom_sketch_jitter(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_jitter(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_jitter(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_jitter(plot, %{}, options)
+
+  def geom_sketch_jitter(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    function = "GigSketch.geom_sketch_jitter/3"
+    {amounts, options} = Keyword.split(options, [:width, :height])
+
+    position =
+      case {Keyword.fetch(options, :position), amounts} do
+        {:error, []} ->
+          :jitter
+
+        {:error, amounts} ->
+          {:jitter, amounts}
+
+        {{:ok, position}, []} ->
+          position
+
+        {{:ok, _position}, _amounts} ->
+          raise ArgumentError,
+                "#{function} takes position: or width: and height:, not both, since each says " <>
+                  "how the points move"
+      end
+
+    layer(
+      plot,
+      mapping,
+      Keyword.put(options, :position, position),
+      {:identity, GigSketch.SketchPoint},
+      function
+    )
+  end
+
+  @doc """
   Draws everything but the marks on cream paper: fainter grid lines, grey text and ticks, a bold
   title. With `rough_frame: true`, the panel's border, the ticks and a colour bar's frame are
   drawn by hand too.
@@ -220,6 +920,73 @@ defmodule GigSketch do
 
   def theme_sketch(options, []) when is_list(options),
     do: GigSketch.SketchTheme.theme(nil, options)
+
+  # A layer of reference lines, which never inherits the plot's mapping: from its own table where
+  # the options give a line's place, a number or a list of them, a single one repeated to the
+  # others' length and a place they leave out at its default, or where nothing is given and every
+  # place has a default; from its mapping where the options give none. `places` names each place
+  # and its default, `nil` for none.
+  defp reference(plot, mapping, options, places, geom, function) do
+    {given, options} = Keyword.split(options, Keyword.keys(places))
+    given = Enum.reject(given, fn {_place, value} -> is_nil(value) end)
+    defaults = Enum.reject(places, fn {_place, default} -> is_nil(default) end)
+    options = Keyword.put(options, :inherit_aes, false)
+
+    cond do
+      given != [] and mapping != %{} ->
+        raise ArgumentError,
+              "#{function} draws the lines #{options_named(given)} gives, so it takes no " <>
+                "mapping, got: #{inspect(mapping)}"
+
+      given == [] and (mapping != %{} or length(defaults) < length(places)) ->
+        layer(plot, mapping, options, {:identity, geom}, function)
+
+      true ->
+        lines = Keyword.merge(defaults, given)
+        options = [data: own_lines(lines, function)] ++ options
+        own = Map.new(lines, fn {place, _value} -> {place, place} end)
+        layer(plot, own, options, {:identity, geom}, function)
+    end
+  end
+
+  # The lines' own table: each place's values, as floats where they are numbers, a single value
+  # repeated to the others' length.
+  defp own_lines(lines, function) do
+    values = Map.new(lines, fn {place, value} -> {place, List.wrap(value)} end)
+
+    counts =
+      values
+      |> Map.values()
+      |> Enum.map(&length/1)
+      |> Enum.uniq()
+      |> Enum.reject(fn count -> count == 1 end)
+
+    case counts do
+      [_count, _other | _rest] ->
+        described =
+          Enum.map_join(lines, " and ", fn {place, _value} ->
+            "#{inspect(place)} #{length(values[place])} values"
+          end)
+
+        raise ArgumentError,
+              "#{function} gives #{described}; an option takes one value, or one per line, " <>
+                "and these disagree on how many lines there are"
+
+      counts ->
+        rows = Enum.max([1 | counts])
+        Map.new(values, fn {place, given} -> {Atom.to_string(place), repeated(given, rows)} end)
+    end
+  end
+
+  # A place's values as floats where they are numbers, a single one repeated to `rows` lines.
+  defp repeated([value], rows), do: List.duplicate(floated(value), rows)
+  defp repeated(given, _rows), do: Enum.map(given, &floated/1)
+
+  defp floated(value) when is_number(value), do: value * 1.0
+  defp floated(value), do: value
+
+  defp options_named(given),
+    do: Enum.map_join(given, " and ", fn {place, _value} -> "#{place}:" end)
 
   # Bars stacked unless another position is given, as ggsketch stacks them.
   defp stacked(options), do: Keyword.put_new(options, :position, :stack)

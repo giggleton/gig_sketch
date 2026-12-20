@@ -1,8 +1,8 @@
 # GigSketch
 
 Hand-drawn layers and themes for [Giggly](https://github.com/giggleton/giggly), after R's
-ggsketch: sketched columns, bars, rectangles, polygons, lines, paths and points, and a theme whose
-frame may be drawn by hand.
+ggsketch: a sketched layer for each of Giggly's common geoms, from bars and areas to box plots,
+contours and reference lines, and a theme whose frame may be drawn by hand.
 
 Not yet released: it rests on a drawing surface Giggly has not released.
 
@@ -19,9 +19,24 @@ kind draws it and then by hand, and `theme_sketch/2` puts the plot on cream pape
 |> Giggly.to_svg()
 ```
 
-The layers are `geom_sketch_col/3`, `geom_sketch_bar/3`, `geom_sketch_rect/3`,
-`geom_sketch_polygon/3`, `geom_sketch_line/3`, `geom_sketch_path/3` and `geom_sketch_point/3`.
-Each takes Giggly's options for its marks, and the hand's: `roughness:`, `bowing:`, `n_passes:`
+The layers, each named for the Giggly function whose marks it draws:
+
+- bars and tiles: `geom_sketch_col/3`, `geom_sketch_bar/3`, `geom_sketch_histogram/3`,
+  `geom_sketch_rect/3`, `geom_sketch_tile/3`, `geom_sketch_bin_2d/3` and `geom_sketch_hex/3`;
+- areas: `geom_sketch_area/3`, `geom_sketch_ribbon/3`, `geom_sketch_density/3`,
+  `geom_sketch_polygon/3`, `geom_sketch_violin/3`, `geom_sketch_contour_filled/3` and
+  `geom_sketch_density_2d_filled/3`;
+- lines: `geom_sketch_line/3`, `geom_sketch_path/3`, `geom_sketch_step/3`,
+  `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_segment/3`,
+  `geom_sketch_spoke/3`, `geom_sketch_rug/3`, `geom_sketch_quantile/3`, `geom_sketch_contour/3`,
+  `geom_sketch_density_2d/3` and `geom_sketch_qq_line/3`;
+- reference lines: `geom_sketch_abline/3`, `geom_sketch_hline/3` and `geom_sketch_vline/3`;
+- points, as loops: `geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_count/3` and
+  `geom_sketch_qq/3`;
+- summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
+  `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`.
+
+Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
 and `seed:`, the same seed drawing the same plot. The filled ones take the fill's too:
 `fill_style:` (`:hachure`, `:cross_hatch` or `:solid`), `hachure_angle:`, `hachure_gap:` and
 `fill_weight:`.
@@ -36,6 +51,8 @@ Where it differs:
 
 - `hachure_gap:` is in millimetres, as every length a Giggly layer takes is, or `:auto`.
 - A hatched fill's lines end on the outline; ggsketch's can stop short of it or run past it.
-- A polygon's hatching is spaced by the rule ggsketch uses for rectangles.
-- Not yet: `roughness` mapped from the data, `corner_radius:`, a line's `medium:`, and
-  `theme_sketch()`'s `dark` and `paper`.
+- Every shape's hatching is spaced by the rule ggsketch uses for rectangles, 15% of its smaller
+  side between 0.04 and 0.4 inches, so a wide area's lines lie further apart than ggsketch's.
+- Not yet: `roughness` mapped from the data, `corner_radius:`, a line's `medium:`, the fill
+  styles beyond hatching, cross-hatching and solid, `theme_sketch()`'s `dark` and `paper`, and
+  ggsketch's layers of its own (pies, radar charts, annotations and the rest).
