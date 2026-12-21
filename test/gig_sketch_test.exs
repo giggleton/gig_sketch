@@ -306,7 +306,7 @@ defmodule GigSketchTest do
     test "a filled mark takes each fill style and a gap in millimetres" do
       plot = Plot.new(@groups, %{x: :x, y: :y})
 
-      for style <- [:hachure, :cross_hatch, :solid] do
+      for style <- [:hachure, :cross_hatch, :dots, :dashed, :zigzag, :zigzag_line, :solid] do
         assert %Plot{} = GigSketch.geom_sketch_col(plot, fill_style: style, hachure_gap: 0.5)
       end
     end

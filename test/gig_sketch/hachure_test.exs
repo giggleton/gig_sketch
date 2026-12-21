@@ -146,6 +146,50 @@ defmodule GigSketch.HachureTest do
     end
   end
 
+  describe "inside?/3" do
+    # A U: a notch 100 pt wide cut down from the top to 60 pt above the bottom.
+    @u [
+      {0.0, 0.0},
+      {300.0, 0.0},
+      {300.0, 200.0},
+      {200.0, 200.0},
+      {200.0, 60.0},
+      {100.0, 60.0},
+      {100.0, 200.0},
+      {0.0, 200.0}
+    ]
+
+    test "keeps a line between two places on the outline that runs through the shape" do
+      assert Hachure.inside?([@u], {{300.0, 40.0}, {0.0, 60.0}}, :evenodd)
+      assert Hachure.inside?([@u], {{0.0, 20.0}, {300.0, 20.0}}, :evenodd)
+    end
+
+    test "refuses one that crosses a notch, wholly or in part" do
+      refute Hachure.inside?([@u], {{100.0, 80.0}, {200.0, 80.0}}, :evenodd)
+      refute Hachure.inside?([@u], {{300.0, 60.0}, {0.0, 80.0}}, :evenodd)
+      refute Hachure.inside?([@u], {{50.0, 100.0}, {150.0, 30.0}}, :evenodd)
+    end
+
+    test "counts a line along the outline, or through a corner of it, inside" do
+      assert Hachure.inside?([@u], {{300.0, 60.0}, {300.0, 80.0}}, :evenodd)
+      assert Hachure.inside?([@u], {{0.0, 60.0}, {200.0, 60.0}}, :evenodd)
+    end
+
+    test "refuses a line round the outside of a corner, its ends on the outline" do
+      refute Hachure.inside?([@u], {{100.0, 100.0}, {200.0, 100.0}}, :evenodd)
+    end
+
+    test "leaves a hole by the even-odd rule, and fills a ring wound the same way by winding" do
+      hole = [{100.0, 50.0}, {200.0, 50.0}, {200.0, 150.0}, {100.0, 150.0}]
+      outer = [{0.0, 0.0}, {300.0, 0.0}, {300.0, 200.0}, {0.0, 200.0}]
+      across = {{0.0, 100.0}, {300.0, 100.0}}
+
+      refute Hachure.inside?([outer, hole], across, :evenodd)
+      assert Hachure.inside?([outer, hole], across, :winding)
+      refute Hachure.inside?([outer, Enum.reverse(hole)], across, :winding)
+    end
+  end
+
   defp on_square?({x, y}) do
     inside? = x > 216 - 1.0e-9 and x < 504 + 1.0e-9 and y > 144 - 1.0e-9 and y < 432 + 1.0e-9
 

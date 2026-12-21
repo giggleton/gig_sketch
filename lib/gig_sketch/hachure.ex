@@ -15,6 +15,9 @@ defmodule GigSketch.Hachure do
   # end off the outline by up to a gap times the edge's slope; gig_sketch's end on it (the plan's
   # decision S5). The lines and their places are ggsketch's; at a corner where ggsketch's stale
   # crossings meet and drop a line, gig_sketch may keep a short one.
+  #
+  # `inside?/3` says whether a straight line between two places stays inside the shape, its outline
+  # counted inside, which is where a zigzag fill joins its lines.
 
   @typedoc "A place in points from the box's bottom left, y up."
   @type point :: {float(), float()}
@@ -130,6 +133,81 @@ defmodule GigSketch.Hachure do
       end)
 
     Enum.reverse(runs)
+  end
+
+  # Whether a straight line between two places stays inside the shape, its outline counted inside:
+  # the line cut where it meets any edge, and each piece's middle inside by the rule or on an edge.
+  @doc false
+  @spec inside?([ring()], segment(), :evenodd | :winding) :: boolean()
+  def inside?(rings, {from, to}, rule) when is_list(rings) and rule in [:evenodd, :winding] do
+    sides = Enum.flat_map(rings, &sides/1)
+
+    sides
+    |> Enum.flat_map(fn side -> meeting(from, to, side) end)
+    |> Enum.concat([0.0, 1.0])
+    |> Enum.sort()
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.all?(fn [start, finish] ->
+      middle = along(from, to, (start + finish) / 2)
+      Enum.any?(sides, fn side -> on?(middle, side) end) or within?(middle, sides, rule)
+    end)
+  end
+
+  defp sides([]), do: []
+  defp sides([first | _rest] = ring), do: Enum.zip(ring, tl(ring) ++ [first])
+
+  # Where along the line, as a share of it strictly between its ends, it meets a side; none where
+  # they run the same way.
+  defp meeting({from_x, from_y}, {to_x, to_y}, {{side_x, side_y}, {end_x, end_y}}) do
+    {run_x, run_y} = {to_x - from_x, to_y - from_y}
+    {side_run_x, side_run_y} = {end_x - side_x, end_y - side_y}
+    across = run_x * side_run_y - run_y * side_run_x
+
+    if abs(across) < @tolerance do
+      []
+    else
+      {apart_x, apart_y} = {side_x - from_x, side_y - from_y}
+      share = (apart_x * side_run_y - apart_y * side_run_x) / across
+      side_share = (apart_x * run_y - apart_y * run_x) / across
+
+      if share > 0 and share < 1 and side_share >= -@tolerance and side_share <= 1 + @tolerance,
+        do: [share],
+        else: []
+    end
+  end
+
+  defp along({from_x, from_y}, {to_x, to_y}, share),
+    do: {from_x + share * (to_x - from_x), from_y + share * (to_y - from_y)}
+
+  # Whether a place lies on a side, within a millionth of a point.
+  defp on?({x, y}, {{side_x, side_y}, {end_x, end_y}}) do
+    {run_x, run_y} = {end_x - side_x, end_y - side_y}
+    length = run_x * run_x + run_y * run_y
+
+    share =
+      if length == 0, do: 0.0, else: ((x - side_x) * run_x + (y - side_y) * run_y) / length
+
+    {near_x, near_y} = along({side_x, side_y}, {end_x, end_y}, share |> max(0.0) |> min(1.0))
+    (x - near_x) ** 2 + (y - near_y) ** 2 <= 1.0e-12
+  end
+
+  # Whether a place is inside by the rule: the sides crossing a line from it to the right, counted
+  # (`:evenodd`, inside when odd) or counted by the way they run (`:winding`, inside unless 0).
+  defp within?({x, y}, sides, rule) do
+    turns =
+      sides
+      |> Enum.filter(fn {{side_x, side_y}, {end_x, end_y}} ->
+        side_y <= y != end_y <= y and
+          side_x + (y - side_y) * (end_x - side_x) / (end_y - side_y) > x
+      end)
+      |> Enum.map(fn {{_side_x, side_y}, {_end_x, end_y}} ->
+        if end_y > side_y, do: 1, else: -1
+      end)
+
+    case rule do
+      :evenodd -> rem(length(turns), 2) == 1
+      :winding -> Enum.sum(turns) != 0
+    end
   end
 
   defp turned({x, y}, angle) do

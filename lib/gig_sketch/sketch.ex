@@ -13,7 +13,9 @@ defmodule GigSketch.Sketch do
   #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
   #     colour `fill_weight` points wide, straight at a roughness of 0; `:cross_hatch`, those and
-  #     the same at the angle plus 90; `:solid`, the fill inside the first outline stroke; a
+  #     the same at the angle plus 90; `:dashed` and `:dots`, each line dashed or dotted, drawn
+  #     steadier than a line; `:zigzag` and `:zigzag_line`, the lines joined, a join only where it
+  #     stays inside; `:solid`, the fill inside the first outline stroke; a
   #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
@@ -30,6 +32,13 @@ defmodule GigSketch.Sketch do
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
+  # A dash and the space after it as shares of the gap, and a dot's radius, as ggsketch's
+  # drawings show them (the plan's "Group 2"); how rough a dash and a dot are drawn, times the
+  # sketch's roughness, calibrated against ggsketch's.
+  @dash_share 0.8
+  @dot_share 0.15
+  @dash_wobble 0.2
+  @dot_wobble 0.25
 
   defstruct roughness: 1,
             bowing: 1,
@@ -40,7 +49,8 @@ defmodule GigSketch.Sketch do
             hachure_gap: :auto,
             fill_weight: @default_fill_weight
 
-  @type fill_style :: :hachure | :cross_hatch | :solid
+  @type fill_style ::
+          :hachure | :cross_hatch | :dots | :dashed | :zigzag | :zigzag_line | :solid
 
   @type t :: %__MODULE__{
           roughness: number(),
@@ -148,33 +158,143 @@ defmodule GigSketch.Sketch do
 
     angles =
       case sketch.fill_style do
-        :hachure -> [sketch.hachure_angle]
         :cross_hatch -> [sketch.hachure_angle, sketch.hachure_angle + 90]
+        _one_way -> [sketch.hachure_angle]
       end
 
     angles
     |> Enum.flat_map(fn angle -> Hachure.lines(rings, gap, angle, rule) end)
-    |> Enum.flat_map_reduce(random, fn hachure, random ->
-      hachure_line(hachure, shape, sketch, random)
+    |> hatched(gap, {rings, rule}, shape, sketch, random)
+  end
+
+  # The hachure lines as the fill style draws them. `:zigzag`, each line and a join from its end to
+  # the next one's start; `:zigzag_line`, one stroke through them all, every other one turned
+  # round. Either way a join is drawn only where it stays inside the shape, and `:zigzag_line`'s
+  # stroke breaks where one would leave it: ggsketch joins the lines in order whatever the shape,
+  # so its joins cross a notch or a hole (the plan's "Group 2").
+  defp hatched(hachures, _gap, {rings, rule}, shape, %{fill_style: :zigzag} = sketch, random) do
+    joins =
+      hachures
+      |> Enum.zip_with(Enum.drop(hachures, 1), fn {_start, finish}, {next, _next_finish} ->
+        {finish, next}
+      end)
+      |> Enum.filter(fn join -> Hachure.inside?(rings, join, rule) end)
+
+    Enum.flat_map_reduce(hachures ++ joins, random, fn {from, to}, random ->
+      fill_stroke([from, to], 1, shape, sketch, random)
     end)
   end
 
-  # One hachure line, one stroke, straight at a roughness of 0 as ggsketch draws it.
-  defp hachure_line({from, to}, shape, sketch, random) do
+  defp hatched(hachures, _gap, {rings, rule}, shape, %{fill_style: :zigzag_line} = sketch, random) do
+    hachures
+    |> Enum.with_index()
+    |> Enum.map(fn
+      {{from, to}, index} when rem(index, 2) == 0 -> [from, to]
+      {{from, to}, _odd} -> [to, from]
+    end)
+    |> Enum.reduce([], fn
+      [start, _finish] = line, [[last | _before] = run | runs] = all ->
+        if Hachure.inside?(rings, {last, start}, rule),
+          do: [Enum.reverse(line, run) | runs],
+          else: [Enum.reverse(line) | all]
+
+      line, [] ->
+        [Enum.reverse(line)]
+    end)
+    |> Enum.reverse()
+    |> Enum.flat_map_reduce(random, fn run, random ->
+      fill_stroke(Enum.reverse(run), 1, shape, sketch, random)
+    end)
+  end
+
+  defp hatched(hachures, gap, _region, shape, sketch, random) do
+    Enum.flat_map_reduce(hachures, random, fn hachure, random ->
+      along(hachure, gap, shape, sketch, random)
+    end)
+  end
+
+  # What one hachure line draws: itself; dashes `@dash_share` of the gap long with as long a
+  # space between, from its start, the last cut off at its end; or dots `@dot_share` of the gap
+  # in radius, as many as the gap goes into its length, rounded up, spread evenly from its start
+  # to its end, one in its middle when the gap is longer, each one loop.
+  defp along({from, to}, _gap, shape, %{fill_style: style} = sketch, random)
+       when style in [:hachure, :cross_hatch],
+       do: fill_stroke([from, to], 1, shape, sketch, random)
+
+  defp along({from, to}, gap, shape, %{fill_style: :dashed} = sketch, random) do
+    length = distance(from, to)
+    dash = @dash_share * gap
+
+    0.0
+    |> Stream.iterate(fn start -> start + 2 * dash end)
+    |> Enum.take_while(fn start -> start < length end)
+    |> Enum.flat_map_reduce(random, fn start, random ->
+      fill_stroke(
+        [
+          between(from, to, start / length),
+          between(from, to, min(start + dash, length) / length)
+        ],
+        @dash_wobble,
+        shape,
+        sketch,
+        random
+      )
+    end)
+  end
+
+  defp along({from, to}, gap, shape, %{fill_style: :dots} = sketch, random) do
+    count = ceil(distance(from, to) / gap)
+
+    places =
+      if count == 1,
+        do: [between(from, to, 0.5)],
+        else: Enum.map(0..(count - 1)//1, fn index -> between(from, to, index / (count - 1)) end)
+
+    radius = @dot_share * gap
+
+    Enum.flat_map_reduce(places, random, fn place, random ->
+      {[loop], random} =
+        Rough.ellipse(
+          place,
+          {radius, radius},
+          %{settings(sketch) | passes: 1, roughness: @dot_wobble * sketch.roughness},
+          random
+        )
+
+      {[fill_line(loop, shape, sketch)], random}
+    end)
+  end
+
+  # One stroke of a fill through its points, straight at a roughness of 0 as ggsketch draws it,
+  # otherwise as rough as the sketch times `wobble`.
+  defp fill_stroke(points, wobble, shape, sketch, random) do
     {[stroke], random} =
       if sketch.roughness == 0,
-        do: {[[from, to]], random},
-        else: Rough.line(from, to, %{settings(sketch) | passes: 1}, random)
+        do: {[points], random},
+        else:
+          Rough.path(
+            points,
+            %{settings(sketch) | passes: 1, roughness: wobble * sketch.roughness},
+            random
+          )
 
-    line = %Line{
+    {[fill_line(stroke, shape, sketch)], random}
+  end
+
+  defp fill_line(stroke, shape, sketch) do
+    %Line{
       points: stroke,
       color: shape.fill,
       opacity: shape.fill_opacity,
       stroke_width: sketch.fill_weight
     }
-
-    {[line], random}
   end
+
+  defp distance({from_x, from_y}, {to_x, to_y}),
+    do: :math.sqrt((to_x - from_x) ** 2 + (to_y - from_y) ** 2)
+
+  defp between({from_x, from_y}, {to_x, to_y}, share),
+    do: {from_x + share * (to_x - from_x), from_y + share * (to_y - from_y)}
 
   # The strokes as lines in the shape's look, the arrow on the first only; none for no colour.
   defp stroked(_strokes, _shape, :none, _opacity, _arrow), do: []

@@ -22,7 +22,9 @@ defmodule GigSketch do
   straight; `bowing:`, how far it bows out across its middle, times its roughness; `n_passes:`,
   how many strokes draw each line; and `seed:`, the seed the strokes are drawn from, so the same
   seed draws the same plot. Those that fill take the options of the fill: `fill_style:`, hatched
-  (`:hachure`), cross-hatched (`:cross_hatch`) or `:solid`; `hachure_angle:`, the hatching's angle
+  (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
+  (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
+  way joined only inside the mark) or `:solid`; `hachure_angle:`, the hatching's angle
   in degrees; `hachure_gap:`, the gap between its lines in millimetres, or `:auto`; and
   `fill_weight:`, its lines' width in millimetres.
 

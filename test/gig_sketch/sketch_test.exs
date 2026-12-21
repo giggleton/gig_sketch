@@ -9,6 +9,20 @@ defmodule GigSketch.SketchTest do
   # ggsketch's probes' 4 in square, in points from the panel's corner.
   @square %Rectangle{xmin: 216.0, xmax: 504.0, ymin: 144.0, ymax: 432.0, fill: "#FF0000"}
   @corners [{216.0, 144.0}, {504.0, 144.0}, {504.0, 432.0}, {216.0, 432.0}]
+  # A U, a notch cut down from its top to 60 pt above its bottom.
+  @u %Polygon{
+    points: [
+      {0.0, 0.0},
+      {300.0, 0.0},
+      {300.0, 200.0},
+      {200.0, 200.0},
+      {200.0, 60.0},
+      {100.0, 60.0},
+      {100.0, 200.0},
+      {0.0, 200.0}
+    ],
+    fill: "#FF0000"
+  }
 
   describe "restyle/3" do
     test "draws a line as its passes' strokes in its look, its arrow on the first only" do
@@ -108,6 +122,195 @@ defmodule GigSketch.SketchTest do
       hachure = Enum.filter(drawn, fn line -> line.color == "#FF0000" end)
 
       assert length(hachure) == length(Hachure.lines([@corners], 10.0, 45))
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: dashes 0.8 of
+    # the gap long with as long a space between, from each line's start, the last cut at its end.
+    test "dashes each hachure line from its start, the last dash cut off at its end" do
+      sketch = %Sketch{roughness: 0, fill_style: :dashed, hachure_angle: 0}
+      dashes = fill(Sketch.restyle(sketch, [@square], @size))
+
+      expected =
+        for {{from_x, y}, _to} <- Hachure.lines([@corners], 28.8, 0),
+            start <- [0.0, 46.08, 92.16, 138.24, 184.32, 230.4, 276.48] do
+          [{from_x + start, y}, {from_x + min(start + 23.04, 288.0), y}]
+        end
+
+      assert length(dashes) == length(expected)
+
+      for {line, points} <- Enum.zip(dashes, expected) do
+        assert_points(line.points, points)
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: as many dots as the gap goes into the
+    # line, rounded up, spread evenly from end to end, 0.15 of the gap in radius; one in the
+    # middle of a line shorter than the gap. A loop is a spline through points on its circle, so
+    # it sags off it a little between them.
+    test "dots each hachure line from end to end, one in the middle of a short one" do
+      sketch = %Sketch{roughness: 0, fill_style: :dots, hachure_angle: 0, hachure_gap: 32.0}
+      dots = fill(Sketch.restyle(sketch, [@square], @size))
+      lines = Hachure.lines([@corners], 32.0, 0)
+
+      assert length(dots) == 9 * length(lines)
+
+      expected =
+        for {{from_x, y}, _to} <- lines, index <- 0..8, do: {from_x + 36.0 * index, y}
+
+      for {dot, centre} <- Enum.zip(dots, expected) do
+        assert Enum.all?(dot.points, fn point -> abs(distance(point, centre) - 4.8) < 0.1 end)
+      end
+
+      narrow = %Rectangle{xmin: 0.0, xmax: 20.0, ymin: 0.0, ymax: 100.0, fill: "#FF0000"}
+      [first | _rest] = fill(Sketch.restyle(sketch, [narrow], @size))
+
+      assert Enum.all?(first.points, fn point ->
+               abs(distance(point, {10.0, 0.0}) - 4.8) < 0.1
+             end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes, an 8 by 6 in
+    # square at roughness 2: a dot's points stray from their middle distance a median 0.77 pt, a
+    # dash's off its line 0.25 pt, far steadier than a hachure line. Moved by `@dot_wobble` and
+    # `@dash_wobble`, and by `GigSketch.Rough`'s reaches.
+    test "draws dots and dashes as steadily as ggsketch's" do
+      square = %Rectangle{xmin: 72.0, xmax: 648.0, ymin: 72.0, ymax: 504.0, fill: "#FF0000"}
+
+      dots =
+        fill(
+          Sketch.restyle(
+            %Sketch{roughness: 2, fill_style: :dots, hachure_angle: 0},
+            [square],
+            @size
+          )
+        )
+
+      dot_stray =
+        median(
+          Enum.flat_map(dots, fn dot ->
+            centre = mean(dot.points)
+            radii = Enum.map(dot.points, fn point -> distance(point, centre) end)
+            middle = median(radii)
+            Enum.map(radii, fn radius -> abs(radius - middle) end)
+          end)
+        )
+
+      assert_in_delta dot_stray, 0.77, 0.15
+
+      dashes =
+        fill(
+          Sketch.restyle(
+            %Sketch{roughness: 2, fill_style: :dashed, hachure_angle: 0},
+            [square],
+            @size
+          )
+        )
+
+      dash_stray =
+        median(
+          Enum.flat_map(dashes, fn dash ->
+            {_x, y} = hd(dash.points)
+            Enum.map(dash.points, fn {_x, other_y} -> abs(other_y - y) end)
+          end)
+        )
+
+      assert_in_delta dash_stray, 0.25, 0.08
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: each hachure
+    # line, and a join from each one's end to the next one's start, in no order that shows.
+    test "zigzags: each hachure line, and a join from its end to the next one's start" do
+      sketch = %Sketch{roughness: 0, fill_style: :zigzag, hachure_angle: 0}
+
+      strokes =
+        sketch
+        |> Sketch.restyle([@square], @size)
+        |> fill()
+        |> Enum.map(fn line -> line.points end)
+
+      lines = Hachure.lines([@corners], 28.8, 0)
+
+      joins =
+        Enum.zip_with(lines, tl(lines), fn {_from, to}, {next, _next_to} -> [to, next] end)
+
+      assert Enum.sort(strokes) ==
+               Enum.sort(Enum.map(lines, fn {from, to} -> [from, to] end) ++ joins)
+    end
+
+    # ggsketch joins the lines in order whatever the shape, so on a U its joins cross the notch;
+    # gig_sketch's are drawn only where they stay inside (the plan's "Group 2"). Golden, worked
+    # out from the U: the three joins below the notch and the one along its floor, moved only by
+    # the hachure's levels or what counts as inside.
+    test "zigzags with no join across a notch" do
+      sketch = %Sketch{roughness: 0, fill_style: :zigzag, hachure_angle: 0, hachure_gap: 20.0}
+      strokes = fill(Sketch.restyle(sketch, [@u], @size))
+      lines = Hachure.lines([@u.points], 20.0, 0)
+
+      hachures = Enum.map(lines, fn {from, to} -> [from, to] end)
+
+      joins =
+        strokes
+        |> Enum.map(fn line -> line.points end)
+        |> Enum.reject(fn points -> points in hachures end)
+
+      assert Enum.sort(joins) ==
+               Enum.sort([
+                 [{300.0, 0.0}, {0.0, 20.0}],
+                 [{300.0, 20.0}, {0.0, 40.0}],
+                 [{300.0, 40.0}, {0.0, 60.0}],
+                 [{100.0, 60.0}, {200.0, 60.0}]
+               ])
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: one stroke through the hachure lines,
+    # every other one turned round.
+    test "draws a zigzag line as one stroke there and back through the hachure lines" do
+      sketch = %Sketch{roughness: 0, fill_style: :zigzag_line, hachure_angle: 0}
+      [stroke] = fill(Sketch.restyle(sketch, [@square], @size))
+
+      expected =
+        [@corners]
+        |> Hachure.lines(28.8, 0)
+        |> Enum.with_index()
+        |> Enum.flat_map(fn
+          {{from, to}, index} when rem(index, 2) == 0 -> [from, to]
+          {{from, to}, _odd} -> [to, from]
+        end)
+
+      assert stroke.points == expected
+    end
+
+    test "breaks a zigzag line where it would leave the shape" do
+      sketch = %Sketch{
+        roughness: 0,
+        fill_style: :zigzag_line,
+        hachure_angle: 0,
+        hachure_gap: 20.0
+      }
+
+      strokes = fill(Sketch.restyle(sketch, [@u], @size))
+      points = Enum.flat_map(strokes, fn line -> line.points end)
+
+      assert length(strokes) > 1
+      assert length(points) == 2 * length(Hachure.lines([@u.points], 20.0, 0))
+
+      for line <- strokes, [from, to] <- Enum.chunk_every(line.points, 2, 1, :discard) do
+        assert Hachure.inside?([@u.points], {from, to}, :evenodd)
+      end
+    end
+
+    test "draws a zigzag's strokes rough at a roughness above 0" do
+      for style <- [:zigzag, :zigzag_line] do
+        straight =
+          fill(Sketch.restyle(%Sketch{roughness: 0, fill_style: style}, [@square], @size))
+
+        rough = fill(Sketch.restyle(%Sketch{fill_style: style}, [@square], @size))
+
+        assert length(rough) == length(straight)
+
+        assert Enum.sum_by(rough, fn line -> length(line.points) end) >
+                 2 * Enum.sum_by(straight, fn line -> length(line.points) end)
+      end
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe8.R: a solid fill is a polygon with
@@ -217,6 +420,29 @@ defmodule GigSketch.SketchTest do
 
       assert Enum.count(points_per_line, fn count -> count > 100 end) == 2
     end
+  end
+
+  defp fill(drawn), do: Enum.filter(drawn, fn line -> line.color == "#FF0000" end)
+
+  defp assert_points(points, expected) do
+    assert length(points) == length(expected)
+
+    Enum.zip_with(points, expected, fn {x, y}, {expected_x, expected_y} ->
+      assert_in_delta x, expected_x, 1.0e-9
+      assert_in_delta y, expected_y, 1.0e-9
+    end)
+  end
+
+  defp mean(points) do
+    count = length(points)
+
+    {Enum.sum_by(points, fn {x, _y} -> x end) / count,
+     Enum.sum_by(points, fn {_x, y} -> y end) / count}
+  end
+
+  defp median(values) do
+    sorted = Enum.sort(values)
+    Enum.at(sorted, div(length(sorted), 2))
   end
 
   defp distance({x, y}, {other_x, other_y}),
