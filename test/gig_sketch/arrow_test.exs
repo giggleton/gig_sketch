@@ -49,6 +49,13 @@ defmodule GigSketch.ArrowTest do
   # The black strokes: each arrow's shaft, then its heads.
   defp strokes(svg), do: drawn(svg, "polyline", "stroke: #000000")
 
+  # Each polyline: its points and style, in the order drawn.
+  defp polylines(svg) do
+    ~r/<polyline points='([^']*)' style='([^']*)'/
+    |> Regex.scan(svg, capture: :all_but_first)
+    |> Enum.map(fn [points, style] -> {points(points), style} end)
+  end
+
   # Each circle: its centre, radius and style.
   defp circles(svg) do
     ~r/<circle cx='([^']*)' cy='([^']*)' r='([^']*)' style='([^']*)'/
@@ -102,7 +109,8 @@ defmodule GigSketch.ArrowTest do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), draw1.R and probe2.R at roughness 0 and one
     # pass: each shaft's ends, how far it bows out, and its head's two wings either side of its tip,
     # each arrow bent by half its curvature of its length to its left, `:auto` 0.3 to the left of
-    # one running right or straight up, to the right of one running left.
+    # one running right or straight up, to the right of one running left; each shaft 40 places along
+    # its curve, which ggsketch draws with a point halfway between each two, 79 in all.
     test "bends each arrow by its curvature, or by which way it runs" do
       cases = [
         {arrows(@arrows, @flat),
@@ -136,6 +144,7 @@ defmodule GigSketch.ArrowTest do
         assert length(drawn) == length(golden)
 
         Enum.zip_with(drawn, golden, fn [shaft, head], {start, finish, bulge, [wing, other]} ->
+          assert length(shaft) == 40
           assert near?(List.first(shaft), start) and near?(List.last(shaft), finish)
           assert abs(bulge(shaft) - bulge) < 0.1
           assert all_near?(head, [wing, finish, other])
@@ -219,6 +228,25 @@ defmodule GigSketch.ArrowTest do
       assert near?(List.first(bar), {558.47, 408.02}) and near?(List.last(bar), {558.47, 387.86})
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe3.R at roughness 0 and one pass, an arrow
+    # 1 across and 1.5 up: each head turned with its shaft, a bar across it, a barb and a fishtail
+    # notched back along it, a dot round its tip.
+    test "turns each head with its shaft" do
+      slanted = %{"x" => [1], "y" => [1], "xend" => [2], "yend" => [2.5]}
+      head = fn name -> slanted |> arrows([curvature: 0, arrow_head: name] ++ @flat) |> svg() end
+      tip = {308.79, 213.97}
+
+      assert [_shaft, bar] = strokes(head.(:bar))
+      assert near?(List.first(bar), {317.13, 219.63}) and near?(List.last(bar), {300.45, 208.31})
+
+      for {name, notch} <- [barb: {298.68, 228.87}, fishtail: {305.96, 218.14}] do
+        assert [filled] = drawn(head.(name), "polygon", "fill: #000000")
+        assert all_near?(filled, [tip, {296.43, 221.36}, notch, {306.5, 228.19}, tip])
+      end
+
+      assert [{^tip, 6.48, _style}] = circles(head.(:dot))
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), draw1.R at roughness 0 and one pass: the
     # first end's head points back along the shaft, drawn after the last end's.
     test "puts a head at each end ends: names" do
@@ -234,9 +262,10 @@ defmodule GigSketch.ArrowTest do
       end
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R at roughness 0 and one pass: an
-    # arrow 0.1 across takes a head 0.07 in long, one 0.6 across 22% of its length, one 4 across 0.2
-    # in; arrow_length = 0.1 in, given here as 2.54 mm, and arrow_angle = 40 set it.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R and probe3.R at roughness 0 and one
+    # pass: an arrow 0.1 across takes a head 0.07 in long, ones 0.6 and 4 across 0.2 in, one 0.3
+    # across and 0.3 up 22% of its length; arrow_length = 0.1 in, given here as 2.54 mm, and
+    # arrow_angle = 40 set it.
     test "sizes each head by its arrow's length, or as given" do
       rows = %{
         "x" => [1, 1, 0.5],
@@ -251,6 +280,10 @@ defmodule GigSketch.ArrowTest do
       assert all_near?(short, [{191.87, 395.81}, {196.43, 397.94}, {191.87, 400.07}])
       assert all_near?(middling, [{245.8, 269.21}, {258.85, 275.3}, {245.8, 281.38}])
       assert all_near?(long, [{607.84, 146.57}, {620.89, 152.65}, {607.84, 158.74}])
+
+      slanted = %{"x" => [1], "y" => [1], "xend" => [1.3], "yend" => [1.3]}
+      [_shaft, slanted] = slanted |> arrows([curvature: 0] ++ @flat) |> svg() |> strokes()
+      assert all_near?(slanted, [{210.51, 365.0}, {221.4, 361.15}, {217.35, 371.96}])
 
       long_only = %{"x" => [0.5], "y" => [3], "xend" => [4.5], "yend" => [3]}
       options = [curvature: 0, arrow_length: 2.54, arrow_angle: 40] ++ @flat
@@ -286,6 +319,18 @@ defmodule GigSketch.ArrowTest do
       assert strokes(labelled) == []
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe3.R at roughness 0 and one pass: a label
+    # of two lines, each line set as ggsketch sets it.
+    test "sets each line of a label" do
+      rows = Map.put(@across, "label", ["top line\nbottom line"])
+      svg = rows |> arrows([curvature: 0] ++ @flat, Map.put(@mapping, :label, :label)) |> svg()
+
+      assert labels(svg) == [
+               {"top line", {175.71, 393.79}, "end"},
+               {"bottom line", {175.71, 409.69}, "end"}
+             ]
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: a missing label and an empty one
     # draw none.
     test "draws no label that is missing or empty" do
@@ -305,7 +350,7 @@ defmodule GigSketch.ArrowTest do
 
   describe "the looks" do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: each arrow in its own colour at
-    # alpha 0.5, 1 mm wide, its label too, 5 mm high.
+    # alpha 0.5, 1 mm wide, its label too, 5 mm high, and its key.
     test "draws each arrow and its label in its own colour and alpha, its width and size" do
       rows = %{
         "x" => [1, 1],
@@ -317,7 +362,7 @@ defmodule GigSketch.ArrowTest do
       }
 
       mapping = @mapping |> Map.put(:color, :g) |> Map.put(:label, :label)
-      options = [curvature: 0, alpha: 0.5, linewidth: 1, size: 5] ++ @flat
+      options = [curvature: 0, alpha: 0.5, linewidth: 1, size: 5, show_legend: true] ++ @flat
       svg = rows |> arrows(options, mapping) |> svg()
 
       styles = text_styles(svg)
@@ -329,15 +374,76 @@ defmodule GigSketch.ArrowTest do
                    "polyline",
                    "stroke-width: 2.13; stroke: #{color}; stroke-opacity: 0.50;"
                  )
-               ) == 2
+               ) == 3
 
         assert styles[label] =~ "font-size: 14.23px; fill: #{color}; fill-opacity: 0.50;"
       end
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: a row missing an end draws nothing.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe3.R at roughness 0 and one pass: unless
+    # given, an arrow black and 0.5 mm wide, its label 3.88 mm high in the default family.
+    test "draws in ggsketch's looks unless given others" do
+      svg =
+        @across
+        |> Map.put("label", ["look"])
+        |> arrows(@flat, Map.put(@mapping, :label, :label))
+        |> svg()
+
+      assert [shaft, head] =
+               for({_points, style} <- polylines(svg), style =~ "#000000", do: style)
+
+      assert shaft == head and shaft =~ "stroke-width: 1.07; stroke: #000000;"
+      assert text_styles(svg)["look"] =~ ~s(font-size: 11.04px; font-family: "Liberation Sans")
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe4.R at roughness 0 and one pass: an arrow
+    # missing its colour is drawn unstroked, one missing its width not at all.
+    test "draws no line for a row missing its colour or width" do
+      rows = %{
+        "x" => [1, 1],
+        "y" => [1, 2],
+        "xend" => [4, 4],
+        "yend" => [1, 2],
+        "c" => ["red", nil],
+        "w" => [1, nil]
+      }
+
+      for {aesthetic, column, scale} <- [
+            {:color, :c, &Plot.scale_color_identity/1},
+            {:linewidth, :w, &Plot.scale_linewidth_identity/1}
+          ] do
+        svg =
+          rows
+          |> arrows([curvature: 0] ++ @flat, Map.put(@mapping, aesthetic, column))
+          |> scale.()
+          |> svg()
+
+        # The second arrow's strokes, along y = 2 inside the panel.
+        second =
+          for {points, style} <- polylines(svg),
+              Enum.all?(points, fn {x, y} -> x > 150 and abs(y - 275.3) < 10 end),
+              do: style
+
+        assert Enum.all?(second, fn style -> style =~ ~r/stroke: none|stroke-width: 0.00/ end)
+      end
+    end
+
+    test "takes a family and a group from its own mapping" do
+      svg =
+        @across
+        |> Map.merge(%{"f" => ["serif"], "l" => ["one"]})
+        |> Plot.new(@mapping)
+        |> GigSketch.geom_sketch_arrow(%{family: :f, group: :f, label: :l}, @flat)
+        |> svg()
+
+      assert text_styles(svg)["one"] =~ ~r/font-family: [^;]*serif/
+      refute text_styles(svg)["one"] =~ "sans-serif"
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: a row missing an end draws nothing,
+    # its tail as its tip.
     test "draws no arrow for a row missing an end" do
-      rows = %{"x" => [1, 1], "y" => [1, 2], "xend" => [4, nil], "yend" => [1, 2]}
+      rows = %{"x" => [1, 1, nil], "y" => [1, 2, 3], "xend" => [4, nil, 4], "yend" => [1, 2, 3]}
       assert [_shaft, _head] = rows |> arrows([curvature: 0] ++ @flat) |> svg() |> strokes()
     end
   end
@@ -375,6 +481,39 @@ defmodule GigSketch.ArrowTest do
              ])
 
       assert drawn(svg, "polyline", "stroke-dasharray") == [dashed]
+
+      # Golden: probe3.R, a blank line type's key draws nothing.
+      blank =
+        @looked
+        |> arrows(options, Map.put(@mapping, :linetype, :g))
+        |> Plot.scale_linetype_manual(values: [:solid, :blank])
+        |> svg()
+
+      assert keys.(blank) == [solid]
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe3.R at roughness 0 and one pass: each key
+    # as wide and as high as its label's size and its line's width together, 8.5 mm with a line 8 mm
+    # wide, 12.5 mm with labels 12 mm high, as ggplot2 sizes a key whose drawing names no size.
+    test "sizes each key by its label's size and its line's width" do
+      for {options, golden} <- [
+            {[linewidth: 8],
+             [{668.36, 266.12}, {678.46, 264.44}, {685.2, 267.81}, {695.3, 266.12}]},
+            {[size: 12], [{666.78, 265.25}, {677.41, 263.47}, {684.49, 267.02}, {695.12, 265.25}]}
+          ] do
+        [first_key | _rest] =
+          @looked
+          |> arrows(
+            [curvature: 0, show_legend: true] ++ options ++ @flat,
+            Map.put(@mapping, :color, :g)
+          )
+          |> svg()
+          |> polylines()
+          |> Enum.filter(fn {points, _style} -> length(points) == 4 end)
+          |> Enum.map(fn {points, _style} -> points end)
+
+        assert all_near?(first_key, golden)
+      end
     end
   end
 
@@ -418,6 +557,14 @@ defmodule GigSketch.ArrowTest do
         assert_raise NimbleOptions.ValidationError, ~r/#{option}/, fn ->
           arrows(@across, [{option, value}])
         end
+      end
+
+      assert_raise NimbleOptions.ValidationError, ~r/"bent"/, fn ->
+        arrows(@across, curvature: "bent")
+      end
+
+      assert_raise ArgumentError, ~r/^GigSketch.geom_sketch_arrow\/3 cannot use :fill/, fn ->
+        @across |> Plot.new() |> GigSketch.geom_sketch_arrow(Map.put(@mapping, :fill, :x), [])
       end
 
       assert_raise ArgumentError, ~r/xend/, fn ->

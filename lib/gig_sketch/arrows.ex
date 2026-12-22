@@ -117,11 +117,11 @@ defmodule GigSketch.Arrows do
         bowing: 0
     }
 
-    last = if options.ends in [:last, :both], do: [{tip, control, tail}], else: []
-    first = if options.ends in [:first, :both], do: [{tail, control, tip}], else: []
+    last = if options.ends in [:last, :both], do: [tip], else: []
+    first = if options.ends in [:first, :both], do: [tail], else: []
 
-    Enum.flat_map(last ++ first, fn {end_point, control, other} ->
-      angle = direction(end_point, control, other)
+    Enum.flat_map(last ++ first, fn end_point ->
+      angle = direction(end_point, control)
       head(options.head, end_point, angle, length, options.half_angle, arrow, head_sketch, size)
     end)
   end
@@ -131,13 +131,10 @@ defmodule GigSketch.Arrows do
 
   defp head_length(length, _tail, _tip), do: length
 
-  # The way the shaft points at its end: from the control, or from the other end where the
-  # control sits on it.
-  defp direction({end_x, end_y}, {control_x, control_y}, {other_x, other_y}) do
-    if abs(end_x - control_x) < 1.0e-9 and abs(end_y - control_y) < 1.0e-9,
-      do: :math.atan2(end_y - other_y, end_x - other_x),
-      else: :math.atan2(end_y - control_y, end_x - control_x)
-  end
+  # The way the shaft points at its end: from the control, which sits on an end only where the
+  # arrow has no length, and so no way to point.
+  defp direction({end_x, end_y}, {control_x, control_y}),
+    do: :math.atan2(end_y - control_y, end_x - control_x)
 
   defp head(:dot, {x, y}, _angle, length, _half_angle, arrow, _sketch, _size) do
     [

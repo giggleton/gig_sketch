@@ -181,7 +181,7 @@ defmodule GigSketch.SketchArrow do
 
   # Each row's label, as Giggly's text lays it out at the tail, justified away from the tip along
   # each axis, with which way it is set back, `{across, up}`, each -1, 0 or 1; `:none` for a row
-  # with no label, an empty one, or no tail or tip.
+  # with no label or an empty one. A row with no tail or tip draws no arrow, and so no label.
   defp labels(frame, tails, tips, context) do
     sides = Enum.zip_with(tails, tips, &sides/2)
     rows = DataFrame.row_count(frame)
@@ -190,7 +190,7 @@ defmodule GigSketch.SketchArrow do
       DataFrame.new(
         x: DataFrame.pull(frame, :x),
         y: DataFrame.pull(frame, :y),
-        label: Enum.map(DataFrame.pull(frame, :label), &label/1),
+        label: DataFrame.pull(frame, :label),
         angle: List.duplicate(0.0, rows),
         color: DataFrame.pull(frame, :color),
         alpha: DataFrame.pull(frame, :alpha),
@@ -206,7 +206,6 @@ defmodule GigSketch.SketchArrow do
 
     Enum.zip_with(boxes, sides, fn
       :none, _sides -> :none
-      _box, :none -> :none
       box, sides -> %{primitives: box.primitives, sides: sides}
     end)
   end
@@ -226,12 +225,9 @@ defmodule GigSketch.SketchArrow do
   defp sign(difference) when difference < 0, do: -1
   defp sign(_level), do: 0
 
-  defp label(""), do: nil
-  defp label(label), do: label
-
   @impl Giggly.Geom
   def draw_key(geom, key, _context) do
-    width = key |> Map.fetch!(:linewidth) |> key_width()
+    width = key |> Map.fetch!(:linewidth) |> millimetres()
     color = Mark.hex(Map.fetch!(key, :color) || :none)
 
     [
@@ -245,11 +241,20 @@ defmodule GigSketch.SketchArrow do
     ]
   end
 
-  defp key_width(width) when is_number(width), do: width
-  defp key_width(_missing), do: 0.0
+  # A key's size or width in millimetres, a missing one 0.
+  defp millimetres(value) when is_number(value), do: value
+  defp millimetres(_missing), do: 0.0
 
+  # The room a key needs either way: its label's size and its line's width together, as ggplot2
+  # sizes a key whose drawing names no size of its own.
   @impl Giggly.Geom
-  def key_size(_geom, key, context), do: Geom.key_size(Geom.new(Geom.Path, []), key, context)
+  def key_size(_geom, key, _context) do
+    side =
+      (millimetres(Map.fetch!(key, :size)) + millimetres(Map.fetch!(key, :linewidth))) *
+        @points_per_millimetre
+
+    {side, side}
+  end
 
   @doc false
   @spec validate_curvature(term()) :: {:ok, number() | :auto} | {:error, String.t()}
