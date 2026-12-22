@@ -328,9 +328,10 @@ defmodule GigSketch.Sketch do
   end
 
   # One pencil line: its slope scaled by a random factor about 1, `@pencil_slant` its standard
-  # deviation, so a level or upright line keeps its angle; turned so about its middle and cut where
-  # it leaves the shape there; each end cut back by a random share of its length up to
-  # `@pencil_trim`; and drawn twice between those ends, each stroke one smooth bow.
+  # deviation, so a level or upright line keeps its angle; turned so about its middle and cut to
+  # the run of it inside the shape that holds the middle (none should the turned line miss the
+  # shape, which one through a place inside it cannot); each end cut back by a random share of its
+  # length up to `@pencil_trim`; and drawn twice between those ends, each stroke one smooth bow.
   defp shaded({from, to}, degrees, {rings, rule}, shape, sketch, random) do
     middle = between(from, to, 0.5)
     {slant, random} = :rand.normal_s(random)
@@ -340,24 +341,21 @@ defmodule GigSketch.Sketch do
       :math.atan2((1 + @pencil_slant * slant) * :math.sin(radians), :math.cos(radians)) * 180 /
         :math.pi()
 
-    case Hachure.across(rings, middle, slanted, rule) do
-      [] ->
-        {[], random}
-
-      pieces ->
-        {start, finish} =
-          Enum.min_by(pieces, fn {start, finish} ->
-            distance(start, middle) + distance(middle, finish) - distance(start, finish)
-          end)
-
-        {head, random} = :rand.uniform_s(random)
-        {tail, random} = :rand.uniform_s(random)
-        from = between(start, finish, @pencil_trim * head)
-        to = between(start, finish, 1 - @pencil_trim * tail)
-        {first, random} = bowed(from, to, {rings, rule}, sketch, random)
-        {second, random} = bowed(from, to, {rings, rule}, sketch, random)
-        {[fill_line(first, shape, sketch), fill_line(second, shape, sketch)], random}
-    end
+    rings
+    |> Hachure.across(middle, slanted, rule)
+    |> Enum.sort_by(fn {start, finish} ->
+      distance(start, middle) + distance(middle, finish) - distance(start, finish)
+    end)
+    |> Enum.take(1)
+    |> Enum.flat_map_reduce(random, fn {start, finish}, random ->
+      {head, random} = :rand.uniform_s(random)
+      {tail, random} = :rand.uniform_s(random)
+      from = between(start, finish, @pencil_trim * head)
+      to = between(start, finish, 1 - @pencil_trim * tail)
+      {first, random} = bowed(from, to, {rings, rule}, sketch, random)
+      {second, random} = bowed(from, to, {rings, rule}, sketch, random)
+      {[fill_line(first, shape, sketch), fill_line(second, shape, sketch)], random}
+    end)
   end
 
   # One smooth stroke between two places: a quadratic curve whose control lies off the line at a

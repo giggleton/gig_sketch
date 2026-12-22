@@ -310,8 +310,14 @@ defmodule GigSketch.SketchTest do
     test "pencil-shades with ggsketch's lines, each stroked twice" do
       tall = %Rectangle{xmin: 288.0, xmax: 432.0, ymin: 72.0, ymax: 504.0, fill: "#FF0000"}
 
-      for {shape, count} <- [{@square, 138}, {tall, 192}] do
-        strokes = fill(Sketch.restyle(@pencil, [shape], @size))
+      diagonal = %{@pencil | hachure_angle: 45}
+
+      for {sketch, shape, count} <- [
+            {@pencil, @square, 138},
+            {@pencil, tall, 192},
+            {diagonal, @square, 2 * (56 + 32)}
+          ] do
+        strokes = fill(Sketch.restyle(sketch, [shape], @size))
 
         assert length(strokes) == count
 
@@ -322,6 +328,62 @@ defmodule GigSketch.SketchTest do
           assert first.stroke_width == @pencil.fill_weight
         end
       end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes: a
+    # point every 7.2 to 7.5 pt along a stroke, whatever the gap.
+    test "draws a stroke's points about 0.1 in apart, and one at least between its ends" do
+      strokes = fill(Sketch.restyle(%{@pencil | hachure_angle: 45}, [@square], @size))
+
+      assert Enum.any?(strokes, fn stroke ->
+               distance(hd(stroke.points), List.last(stroke.points)) < 14.4
+             end)
+
+      for stroke <- strokes do
+        length = distance(hd(stroke.points), List.last(stroke.points))
+        assert length(stroke.points) == max(2, ceil(length / 7.2)) + 1
+      end
+    end
+
+    # A U, its left arm 10 pt wide and its right 280: its level lines above its notch cross both
+    # arms, and each is drawn on its own. At 45 degrees, each stroke lies along its line turned
+    # about the line's middle.
+    test "turns each pencil line about its middle, on the run of the shape it lies on" do
+      lopsided = [
+        {0.0, 0.0},
+        {300.0, 0.0},
+        {300.0, 200.0},
+        {20.0, 200.0},
+        {20.0, 60.0},
+        {10.0, 60.0},
+        {10.0, 200.0},
+        {0.0, 200.0}
+      ]
+
+      lines = Hachure.lines([lopsided], 10.0, 0)
+      shape = %Polygon{points: lopsided, fill: "#FF0000"}
+      strokes = fill(Sketch.restyle(%{@pencil | hachure_gap: 10.0}, [shape], @size))
+
+      assert Enum.count(lines, fn {_from, {to_x, _y}} -> to_x <= 10.0 end) > 10
+
+      Enum.zip_with(lines, Enum.chunk_every(strokes, 2), fn {from, to}, [stroke, _again] ->
+        {middle_x, middle_y} = toward(from, to, distance(from, to) / 2)
+        {low, high} = stroke.points |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+        assert low <= middle_x and middle_x <= high
+        assert_in_delta elem(hd(stroke.points), 1), middle_y, 1.0e-9
+      end)
+
+      rings = [corners(@square)]
+
+      lines =
+        Hachure.lines(rings, 7.2, 45) ++ Hachure.lines(rings, 1.75 * 7.2, 45 + 18.3)
+
+      strokes = fill(Sketch.restyle(%{@pencil | hachure_angle: 45}, [@square], @size))
+
+      Enum.zip_with(lines, Enum.chunk_every(strokes, 2), fn {from, to}, [stroke, _again] ->
+        middle = toward(from, to, distance(from, to) / 2)
+        assert off_chord(middle, hd(stroke.points), List.last(stroke.points)) < 1.0e-6
+      end)
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes:
@@ -348,6 +410,16 @@ defmodule GigSketch.SketchTest do
             do: slope(stroke.points) - 45
 
       assert_in_delta spread(diagonal), 3.75, 0.75
+
+      upright =
+        for seed <- 1..5,
+            stroke <-
+              fill(Sketch.restyle(%{@pencil | seed: seed, hachure_angle: 90}, [@square], @size)),
+            slope(stroke.points) < 100,
+            do: slope(stroke.points)
+
+      assert length(upright) == 400
+      assert Enum.all?(upright, fn angle -> abs(angle - 90) < 1.0e-9 end)
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes:
@@ -378,25 +450,43 @@ defmodule GigSketch.SketchTest do
         assert y >= 144.0 - 1.0e-9 and y <= 432.0 + 1.0e-9
       end
 
-      # Level lines 7.2 pt apart from 144 pt up: the first lies along the square's foot.
+      # Level and upright lines 7.2 pt apart from the box's corner: the first level one lies along
+      # the square's foot, the first upright one along its left side.
       for seed <- 1..5,
-          stroke <- fill(Sketch.restyle(%{@pencil | seed: seed}, [@square], @size)),
+          angle <- [0, 90],
+          stroke <-
+            fill(Sketch.restyle(%{@pencil | seed: seed, hachure_angle: angle}, [@square], @size)),
+          {x, y} <- stroke.points do
+        assert x >= 216.0 - 1.0e-9 and x <= 504.0 + 1.0e-9
+        assert y >= 144.0 - 1.0e-9 and y <= 432.0 + 1.0e-9
+      end
+
+      # Its foot half a point below the first level line, which bows down past it unless turned.
+      low = %{@square | ymin: 143.5}
+
+      for seed <- 1..10,
+          stroke <- fill(Sketch.restyle(%{@pencil | seed: seed}, [low], @size)),
           {_x, y} <- stroke.points,
-          do: assert(y >= 144.0 - 1.0e-9 and y <= 432.0 + 1.0e-9)
+          do: assert(y >= 143.5 - 1.0e-9)
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes: a
     # stroke bows out from the line between its ends a median 0.068 pt times the root of its
-    # length at a roughness of 1, as much times the roughness above that, 0.8 of it below 0.8.
+    # length at a roughness of 1, as much times the roughness above that, 0.8 of it below 0.8, at
+    # any angle.
     # Moved by `@pencil_bow` and `@pencil_least_roughness`.
     test "bows each stroke as ggsketch's do" do
-      for {roughness, expected} <- [{0, 0.8 * 0.068}, {1, 0.068}, {2, 2 * 0.068}] do
+      for {angle, roughness, expected} <- [
+            {0, 0, 0.8 * 0.068},
+            {0, 1, 0.068},
+            {0, 2, 2 * 0.068},
+            {45, 1, 0.068}
+          ] do
+        sketch = %{@pencil | roughness: roughness, hachure_angle: angle}
+
         bows =
           for seed <- 1..5,
-              stroke <-
-                fill(
-                  Sketch.restyle(%{@pencil | seed: seed, roughness: roughness}, [@square], @size)
-                ) do
+              stroke <- fill(Sketch.restyle(%{sketch | seed: seed}, [@square], @size)) do
             {from, to} = {hd(stroke.points), List.last(stroke.points)}
 
             bow =
