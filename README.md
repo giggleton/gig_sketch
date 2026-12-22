@@ -36,10 +36,12 @@ The layers, each named for the Giggly function whose marks it draws:
   `geom_sketch_count/3`, `geom_sketch_qq/3` and `geom_sketch_dotplot/3`;
 - circles and ellipses: `geom_sketch_circle/3` and `geom_sketch_ellipse/3`, each radius in its
   axis's units;
+- arrows: `geom_sketch_arrow/3`, each bent, headed at either end or both and labelled at its
+  tail, drawn in no legend unless `show_legend:` says so;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
-  circles and ellipses placed by values given in the call, each look one value or one per annotation, and
+  circles, ellipses and arrows placed by values given in the call, each look one value or one per annotation, and
   `annotate_sketch_underline/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
@@ -77,6 +79,10 @@ Where it differs:
 - An annotation titles no axis; ggsketch's, built from its layer functions, titles an axis the
   plot's mapping leaves untitled. `annotate_sketch_underline/2` refuses `strokes: 0`, where
   ggsketch draws one stroke.
+- An arrow's `arrow_length:` is in millimetres, or `:auto`; ggsketch's is in inches. Its head is
+  named by `arrow_head:` alone, ggsketch's `arrow_type` left out, its `"closed"` the
+  `:triangle_filled` head. An annotated arrow is `annotate_sketch(plot, :arrow, ...)`; there is no
+  `annotate_sketch_arrow`.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
-  ggsketch's layers of its own (pies, radar charts, arrows, callouts and the rest).
+  ggsketch's layers of its own (pies, radar charts, callouts and the rest).

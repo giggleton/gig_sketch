@@ -255,6 +255,38 @@ radius in each axis's units, so on axes of different scales a circle is drawn as
 |> GigSketch.geom_sketch_ellipse(fill: "steelblue", fill_style: :cross_hatch)
 ```
 
+## Arrows
+
+`GigSketch.geom_sketch_arrow/3` draws an arrow from each row's `x` and `y` to its `xend` and
+`yend`, bent to its left where it runs right and to its right where it runs left, unless
+`curvature:` says how far, and headed at the end `ends:` names; a row's `label` is set at its
+tail. Its layer is drawn in no legend unless `show_legend:` says so:
+
+```elixir
+%{
+  "x" => [1, 4, 1],
+  "y" => [1, 1, 3],
+  "xend" => [3, 2, 4],
+  "yend" => [2.5, 2.5, 3],
+  "label" => ["this one", "that one", ""]
+}
+|> Plot.new(%{x: :x, y: :y, xend: :xend, yend: :yend, label: :label})
+|> GigSketch.geom_sketch_arrow()
+|> Plot.xlim(0, 5)
+|> Plot.ylim(0, 4)
+```
+
+`arrow_head:` names the head, `:triangle_open`, `:triangle_filled`, `:barb`, `:fishtail`, `:dot`
+or `:bar`, and `arrow_length:` its length in millimetres:
+
+```elixir
+%{"x" => [1, 1, 1], "y" => [1, 2, 3], "xend" => [4, 4, 4], "yend" => [1, 2, 3]}
+|> Plot.new(%{x: :x, y: :y, xend: :xend, yend: :yend})
+|> GigSketch.geom_sketch_arrow(curvature: 0, arrow_head: :barb, arrow_length: 4, ends: :both)
+|> Plot.xlim(0, 5)
+|> Plot.ylim(0, 4)
+```
+
 ## Areas
 
 `GigSketch.geom_sketch_area/3` hatches the area under each group's line, with no outline, as
@@ -604,6 +636,22 @@ mtcars
 |> Plot.new(%{x: :wt, y: :mpg})
 |> GigSketch.geom_sketch_point()
 |> GigSketch.annotate_sketch(:ellipse, x: 5.34, y: 12.5, a: 0.35, b: 3.4, colour: "firebrick")
+```
+
+`:arrow` points at a place, its label at its tail:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.annotate_sketch(:arrow,
+  x: 4.2,
+  y: 28,
+  xend: 5.3,
+  yend: 11.2,
+  label: "the heaviest",
+  colour: "firebrick"
+)
 ```
 
 `GigSketch.annotate_sketch_underline/2` underlines by hand, here a note Giggly's own
