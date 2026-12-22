@@ -12,10 +12,10 @@ defmodule GigSketch.Sketch do
   #     the first stroke only;
   #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
-  #     colour `fill_weight` points wide, straight at a roughness of 0; `:cross_hatch`, those and
-  #     the same at the angle plus 90; `:dashed` and `:dots`, each line dashed or dotted, drawn
-  #     steadier than a line; `:zigzag` and `:zigzag_line`, the lines joined, a join only where it
-  #     stays inside; `:solid`, the fill inside the first outline stroke; a
+  #     colour `fill_weight` points wide, steadier than an outline and straight at a roughness of
+  #     0; `:cross_hatch`, those and the same at the angle plus 90; `:dashed` and `:dots`, each
+  #     line dashed or dotted, steadier still; `:zigzag` and `:zigzag_line`, the lines joined, a
+  #     join only where it stays inside; `:solid`, the fill inside the first outline stroke; a
   #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
@@ -33,10 +33,11 @@ defmodule GigSketch.Sketch do
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
   # A dash and the space after it as shares of the gap, and a dot's radius, as ggsketch's
-  # drawings show them (the plan's "Group 2"); how rough a dash and a dot are drawn, times the
-  # sketch's roughness, calibrated against ggsketch's.
+  # drawings show them (the plan's "Group 2"); how rough a fill's line, a dash and a dot are
+  # drawn, times the sketch's roughness, calibrated against ggsketch's.
   @dash_share 0.8
   @dot_share 0.15
+  @line_wobble 0.3
   @dash_wobble 0.2
   @dot_wobble 0.25
 
@@ -181,7 +182,7 @@ defmodule GigSketch.Sketch do
       |> Enum.filter(fn join -> Hachure.inside?(rings, join, rule) end)
 
     Enum.flat_map_reduce(hachures ++ joins, random, fn {from, to}, random ->
-      fill_stroke([from, to], 1, shape, sketch, random)
+      fill_stroke([from, to], @line_wobble, shape, sketch, random)
     end)
   end
 
@@ -203,7 +204,7 @@ defmodule GigSketch.Sketch do
     end)
     |> Enum.reverse()
     |> Enum.flat_map_reduce(random, fn run, random ->
-      fill_stroke(Enum.reverse(run), 1, shape, sketch, random)
+      fill_stroke(Enum.reverse(run), @line_wobble, shape, sketch, random)
     end)
   end
 
@@ -219,7 +220,7 @@ defmodule GigSketch.Sketch do
   # to its end, one in its middle when the gap is longer, each one loop.
   defp along({from, to}, _gap, shape, %{fill_style: style} = sketch, random)
        when style in [:hachure, :cross_hatch],
-       do: fill_stroke([from, to], 1, shape, sketch, random)
+       do: fill_stroke([from, to], @line_wobble, shape, sketch, random)
 
   defp along({from, to}, gap, shape, %{fill_style: :dashed} = sketch, random) do
     length = distance(from, to)

@@ -188,6 +188,63 @@ defmodule GigSketch.HachureTest do
       assert Hachure.inside?([outer, hole], across, :winding)
       refute Hachure.inside?([outer, Enum.reverse(hole)], across, :winding)
     end
+
+    test "judges the line alone, not where it would run on past either end" do
+      # A comb: a notch 10 pt wide, just past the line's end, and just before it turned round.
+      comb = [
+        {0.0, 0.0},
+        {300.0, 0.0},
+        {300.0, 200.0},
+        {110.0, 200.0},
+        {110.0, 60.0},
+        {100.0, 60.0},
+        {100.0, 200.0},
+        {0.0, 200.0}
+      ]
+
+      assert Hachure.inside?([comb], {{60.0, 150.0}, {95.0, 150.0}}, :evenodd)
+      assert Hachure.inside?([comb], {{95.0, 150.0}, {60.0, 150.0}}, :evenodd)
+    end
+
+    test "refuses a line along a side that runs on past its corner, whichever way the ring turns" do
+      square = [{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}]
+      along = {{20.0, 0.0}, {120.0, 0.0}}
+
+      refute Hachure.inside?([square], along, :evenodd)
+      refute Hachure.inside?([Enum.reverse(square)], along, :evenodd)
+    end
+
+    test "refuses a line in line with a side but beyond either of its ends" do
+      square = [{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}]
+
+      refute Hachure.inside?([square], {{110.0, 100.0}, {150.0, 100.0}}, :evenodd)
+      refute Hachure.inside?([square], {{-50.0, 100.0}, {-10.0, 100.0}}, :evenodd)
+    end
+
+    test "counts a line on a side inside only within a millionth of a point of it" do
+      unit = [{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}]
+      square = [{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}]
+
+      assert Hachure.inside?([unit], {{0.0, 1.0}, {1.0, 1.0}}, :evenodd)
+      refute Hachure.inside?([square], {{20.0, 100.5}, {80.0, 100.5}}, :evenodd)
+    end
+
+    test "takes a corner given twice, and a ring with none" do
+      doubled = [{0.0, 0.0}, {100.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}]
+
+      assert Hachure.inside?([doubled, []], {{20.0, 50.0}, {80.0, 50.0}}, :evenodd)
+      refute Hachure.inside?([doubled, []], {{80.0, 50.0}, {120.0, 50.0}}, :evenodd)
+    end
+
+    test "places a slanted side where it runs" do
+      triangle = [{0.0, 10.0}, {100.0, 10.0}, {0.0, 110.0}]
+
+      for rule <- [:evenodd, :winding] do
+        assert Hachure.inside?([triangle], {{58.0, 45.0}, {62.0, 45.0}}, rule)
+        refute Hachure.inside?([triangle], {{71.0, 40.0}, {75.0, 40.0}}, rule)
+        refute Hachure.inside?([triangle], {{83.0, 40.0}, {87.0, 40.0}}, rule)
+      end
+    end
   end
 
   defp on_square?({x, y}) do

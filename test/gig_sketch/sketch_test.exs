@@ -143,10 +143,10 @@ defmodule GigSketch.SketchTest do
       end
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: as many dots as the gap goes into the
-    # line, rounded up, spread evenly from end to end, 0.15 of the gap in radius; one in the
-    # middle of a line shorter than the gap. A loop is a spline through points on its circle, so
-    # it sags off it a little between them.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: as many dots
+    # as the gap goes into the line, rounded up, spread evenly from end to end, 0.15 of the gap in
+    # radius; one in the middle of a line shorter than the gap. A loop is a spline through points
+    # on its circle, so it sags off it a little between them.
     test "dots each hachure line from end to end, one in the middle of a short one" do
       sketch = %Sketch{roughness: 0, fill_style: :dots, hachure_angle: 0, hachure_gap: 32.0}
       dots = fill(Sketch.restyle(sketch, [@square], @size))
@@ -167,6 +167,93 @@ defmodule GigSketch.SketchTest do
       assert Enum.all?(first.points, fn point ->
                abs(distance(point, {10.0, 0.0}) - 4.8) < 0.1
              end)
+    end
+
+    test "draws no empty dash at the end of a line a whole number of dashes and spaces long" do
+      sketch = %Sketch{roughness: 0, fill_style: :dashed, hachure_angle: 0, hachure_gap: 10.0}
+      wide = %Rectangle{xmin: 0.0, xmax: 64.0, ymin: 0.0, ymax: 30.0, fill: "#FF0000"}
+      dashes = fill(Sketch.restyle(sketch, [wide], @size))
+
+      assert length(dashes) == 4 * length(Hachure.lines([corners(wide)], 10.0, 0))
+
+      assert Enum.all?(dashes, fn %{points: [from, to]} ->
+               abs(distance(from, to) - 8.0) < 1.0e-9
+             end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes at 45°: dashes
+    # and dots are laid along a slanted line as along a level one.
+    test "dashes and dots a slanted hachure line along it" do
+      sketch = %Sketch{roughness: 0, fill_style: :dashed, hachure_angle: 45}
+      dashes = fill(Sketch.restyle(sketch, [@square], @size))
+
+      expected =
+        for {from, to} <- Hachure.lines([@corners], 28.8, 45),
+            length = distance(from, to),
+            start <-
+              Stream.take_while(
+                Stream.iterate(0.0, fn start -> start + 46.08 end),
+                fn start -> start < length end
+              ) do
+          [toward(from, to, start), toward(from, to, min(start + 23.04, length))]
+        end
+
+      assert length(dashes) == length(expected)
+      Enum.zip_with(dashes, expected, fn dash, points -> assert_points(dash.points, points) end)
+
+      sketch = %{sketch | fill_style: :dots, hachure_gap: 32.0}
+      dots = fill(Sketch.restyle(sketch, [@square], @size))
+
+      centres =
+        for {from, to} <- Hachure.lines([@corners], 32.0, 45),
+            length = distance(from, to),
+            count = ceil(length / 32.0),
+            index <- 0..(count - 1)//1 do
+          if count == 1,
+            do: toward(from, to, length / 2),
+            else: toward(from, to, length * index / (count - 1))
+        end
+
+      assert length(dots) == length(centres)
+
+      Enum.zip_with(dots, centres, fn dot, centre ->
+        assert Enum.all?(dot.points, fn point -> abs(distance(point, centre) - 4.8) < 0.1 end)
+      end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes, an 8 by 6 in
+    # square zigzagged 0.4 in apart at 0°: a hachure line's points stray from the straight line
+    # between its ends a median 0.75 pt at roughness 1 and 1.49 pt at 2, a third of an outline's
+    # wobble. One seed of ggsketch's against six of ours, so the bar is wide. Moved by
+    # `@line_wobble`, and by `GigSketch.Rough`'s reaches.
+    test "draws hachure lines as steadily as ggsketch's" do
+      square = %Rectangle{xmin: 72.0, xmax: 648.0, ymin: 72.0, ymax: 504.0, fill: "#FF0000"}
+
+      for style <- [:hachure, :zigzag], {roughness, expected} <- [{1, 0.75}, {2, 1.49}] do
+        stray =
+          median(
+            for seed <- 1..6,
+                line <-
+                  fill(
+                    Sketch.restyle(
+                      %Sketch{
+                        roughness: roughness,
+                        fill_style: style,
+                        hachure_angle: 0,
+                        hachure_gap: 28.8,
+                        seed: seed
+                      },
+                      [square],
+                      @size
+                    )
+                  ),
+                distance(hd(line.points), List.last(line.points)) > 100,
+                point <- line.points,
+                do: off_chord(point, hd(line.points), List.last(line.points))
+          )
+
+        assert_in_delta stray, expected, expected / 3
+      end
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes, an 8 by 6 in
@@ -262,8 +349,8 @@ defmodule GigSketch.SketchTest do
                ])
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: one stroke through the hachure lines,
-    # every other one turned round.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes: one stroke
+    # through the hachure lines, every other one turned round.
     test "draws a zigzag line as one stroke there and back through the hachure lines" do
       sketch = %Sketch{roughness: 0, fill_style: :zigzag_line, hachure_angle: 0}
       [stroke] = fill(Sketch.restyle(sketch, [@square], @size))
@@ -444,6 +531,19 @@ defmodule GigSketch.SketchTest do
     sorted = Enum.sort(values)
     Enum.at(sorted, div(length(sorted), 2))
   end
+
+  defp corners(%Rectangle{xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax}),
+    do: [{xmin, ymin}, {xmax, ymin}, {xmax, ymax}, {xmin, ymax}]
+
+  # The place `along` points from `from` toward `to`.
+  defp toward({from_x, from_y} = from, {to_x, to_y} = to, along) do
+    share = along / distance(from, to)
+    {from_x + share * (to_x - from_x), from_y + share * (to_y - from_y)}
+  end
+
+  # How far a place lies from the straight line through two others.
+  defp off_chord({x, y}, {from_x, from_y} = from, {to_x, to_y} = to),
+    do: abs((to_x - from_x) * (from_y - y) - (from_x - x) * (to_y - from_y)) / distance(from, to)
 
   defp distance({x, y}, {other_x, other_y}),
     do: :math.sqrt((x - other_x) ** 2 + (y - other_y) ** 2)
