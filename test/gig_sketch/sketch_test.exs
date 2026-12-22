@@ -726,6 +726,31 @@ defmodule GigSketch.SketchTest do
       assert_in_delta average(moved), 0.0, 0.003
     end
 
+    # Golden: as above. A right triangle's corners' mean is not its box's middle, nor is it
+    # symmetric about it; the inner washes, which the cut leaves whole, show the scale's centre.
+    test "scales each wash about the mean of the shape's corners, not its box's middle" do
+      corners = [{144.0, 72.0}, {576.0, 72.0}, {144.0, 504.0}]
+      triangle = %Polygon{points: corners, fill: "#FF0000", color: :none}
+      reach = 0.02 * distance({144.0, 72.0}, {576.0, 504.0})
+
+      for seed <- 1..3,
+          {wash, index} <-
+            Enum.with_index(
+              Enum.take(Sketch.restyle(%{@water | seed: seed}, [triangle], @size), 6)
+            ),
+          index >= 3 do
+        scale = 1.05 - index * 0.066
+        drawn = Enum.concat(wash.rings)
+
+        for {x, y} <- corners do
+          expected = {288 + scale * (x - 288), 216 + scale * (y - 216)}
+          {near_x, near_y} = Enum.min_by(drawn, fn place -> distance(place, expected) end)
+          assert abs(near_x - elem(expected, 0)) <= reach + 1.0e-9
+          assert abs(near_y - elem(expected, 1)) <= reach + 1.0e-9
+        end
+      end
+    end
+
     test "cuts each wash to the shape, clear of a notch and a hole" do
       hole = [{288.0, 216.0}, {432.0, 216.0}, {432.0, 360.0}, {288.0, 360.0}]
       ringed = %Path{rings: [@corners, hole], fill: "#FF0000", color: :none}

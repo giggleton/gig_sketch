@@ -314,21 +314,57 @@ defmodule GigSketch.HachureTest do
              ) == []
     end
 
-    test "joins the bands into rings with corners only where an edge changes" do
+    test "joins the bands into rings with corners only where an edge changes, wherever they lie" do
       diamond = [{5.0, -2.0}, {12.0, 5.0}, {5.0, 12.0}, {-2.0, 5.0}]
 
-      assert_ring(Hachure.overlap([@unit], :evenodd, [diamond], :evenodd), [
-        [
-          {3.0, 0.0},
-          {7.0, 0.0},
-          {10.0, 3.0},
-          {10.0, 7.0},
-          {7.0, 10.0},
-          {3.0, 10.0},
-          {0.0, 7.0},
-          {0.0, 3.0}
-        ]
+      corners = [
+        {3.0, 0.0},
+        {7.0, 0.0},
+        {10.0, 3.0},
+        {10.0, 7.0},
+        {7.0, 10.0},
+        {3.0, 10.0},
+        {0.0, 7.0},
+        {0.0, 3.0}
+      ]
+
+      moved = fn points -> Enum.map(points, fn {x, y} -> {x + 100.0, y + 50.0} end) end
+
+      assert_ring(Hachure.overlap([@unit], :evenodd, [diamond], :evenodd), [corners])
+
+      assert_ring(Hachure.overlap([moved.(@unit)], :evenodd, [moved.(diamond)], :evenodd), [
+        moved.(corners)
       ])
+    end
+
+    # A piece meets the ring below only where both its ends do, exactly: a step half a point wide
+    # on either side starts a ring of its own.
+    test "starts a new ring where a side steps, however little" do
+      big = [{-5.0, -5.0}, {20.0, -5.0}, {20.0, 20.0}, {-5.0, 20.0}]
+      right = [{0.0, 0.0}, {10.0, 0.0}, {10.0, 5.0}, {10.5, 5.0}, {10.5, 10.0}, {0.0, 10.0}]
+      left = [{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {-0.5, 10.0}, {-0.5, 5.0}, {0.0, 5.0}]
+
+      for {shape, upper} <- [
+            {right, [{0.0, 5.0}, {10.5, 5.0}, {10.5, 10.0}, {0.0, 10.0}]},
+            {left, [{-0.5, 5.0}, {10.0, 5.0}, {10.0, 10.0}, {-0.5, 10.0}]}
+          ] do
+        pieces = Hachure.overlap([big], :evenodd, [shape], :evenodd)
+        assert_ring(pieces, [[{0.0, 0.0}, {10.0, 0.0}, {10.0, 5.0}, {0.0, 5.0}], upper])
+        assert Hachure.area(pieces, :evenodd) == 102.5
+      end
+    end
+
+    # The two edges cross a quarter of a point from where either ends, so the band must be cut
+    # where they cross for each half to be bounded by the right one.
+    test "cuts where two edges cross, however near" do
+      sliver = [{0.0, 4.0}, {9.75, 4.0}, {10.25, 4.5}, {0.0, 4.5}]
+
+      assert_in_delta Hachure.area(
+                        Hachure.overlap([@unit], :evenodd, [sliver], :evenodd),
+                        :evenodd
+                      ),
+                      5.0 - 0.25 * 0.25 / 2,
+                      1.0e-9
     end
 
     test "is in pieces where the shapes overlap apart, a notch between them" do
@@ -364,6 +400,9 @@ defmodule GigSketch.HachureTest do
 
       assert Hachure.area(Hachure.overlap(big, :evenodd, [outer, hole], :evenodd), :evenodd) ==
                800.0
+
+      assert Hachure.area(Hachure.overlap(big, :evenodd, [outer, hole], :winding), :evenodd) ==
+               900.0
     end
   end
 
