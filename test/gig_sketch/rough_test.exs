@@ -154,6 +154,50 @@ defmodule GigSketch.RoughTest do
       end
     end
 
+    # Golden: ggsketch 2.0.0, probe4.R's three passes at roughness 0 over 30 seeds: the first
+    # vertex of the first pass a mean of 1.12 steps round, of the second 1.56 and of the third
+    # 1.53, every pass after the first half a step on.
+    test "starts every pass after the first half a step on" do
+      settings = %{roughness: 0, bowing: 1, passes: 3}
+
+      {loops, _random} =
+        Enum.map_reduce(1..300, Rough.random(1, :offset), fn _loop, random ->
+          Rough.loop({0.0, 0.0}, {144.0, 144.0}, settings, random)
+        end)
+
+      step = 2 * :math.pi() / 63
+
+      means =
+        loops
+        |> Enum.zip()
+        |> Enum.map(fn passes ->
+          firsts =
+            passes
+            |> Tuple.to_list()
+            |> Enum.map(fn [{x, y} | _rest] -> :math.atan2(y, x) / step end)
+
+          Enum.sum(firsts) / length(firsts)
+        end)
+
+      Enum.zip_with(means, [1.0, 1.5, 1.5], fn mean, expected ->
+        assert_in_delta mean, expected, 0.1
+      end)
+    end
+
+    test "draws a flat loop for a radius of 0, and refuses a negative radius or no passes" do
+      random = Rough.random(1, :loop)
+
+      for radii <- [{0.0, 0.5}, {0.5, 0.0}] do
+        assert {[_first, _second], _random} = Rough.loop({0.0, 0.0}, radii, @settings, random)
+      end
+
+      for {radii, passes} <- [{{-0.5, 5.0}, 2}, {{5.0, -0.5}, 2}, {{5.0, 5.0}, 0}] do
+        assert_raise FunctionClauseError, fn ->
+          Rough.loop({0.0, 0.0}, radii, %{@settings | passes: passes}, random)
+        end
+      end
+    end
+
     # Golden: ggsketch 2.0.0, probe1.R's circles 4 in across: at roughness 1 a loop's vertices
     # stray a median of 1.99 pt from their median distance from the middle, at roughness 2 3.87 pt.
     test "strays from its radius as far as ggsketch's loops" do

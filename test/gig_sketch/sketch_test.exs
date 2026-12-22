@@ -1151,10 +1151,20 @@ defmodule GigSketch.SketchTest do
       oval = %Oval{x: 300.0, y: 200.0, radius_x: 150.0, radius_y: 60.0, fill: "#FF0000"}
       inside? = fn {x, y} -> ((x - 300) / 150) ** 2 + ((y - 200) / 60) ** 2 < 1.001 end
 
-      drawn = Sketch.restyle(%Sketch{roughness: 0, bowing: 0}, [oval], @size)
+      drawn = Sketch.restyle(%Sketch{roughness: 0, bowing: 0, hachure_gap: 18.0}, [oval], @size)
       {hachure, loops} = Enum.split_while(drawn, fn line -> line.color == "#FF0000" end)
 
-      assert hachure != []
+      # The ring the hachure fills, the sketch's own: 64 places round the ellipse from its right.
+      # R's hachure ends wander about 6 pt even at roughness 0 (probe5.R), too far to see its ring.
+      places =
+        Enum.map(0..63, fn step ->
+          angle = 2 * :math.pi() * step / 64
+          {300 + 150 * :math.cos(angle), 200 + 60 * :math.sin(angle)}
+        end)
+
+      assert Enum.map(hachure, fn line -> List.to_tuple(line.points) end) ==
+               Hachure.lines([places], 18.0, 45)
+
       assert Enum.all?(hachure, fn line -> Enum.all?(line.points, inside?) end)
       assert [%Line{color: "#000000"}, %Line{color: "#000000"}] = loops
 

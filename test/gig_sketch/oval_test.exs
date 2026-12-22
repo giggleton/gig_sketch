@@ -7,6 +7,20 @@ defmodule GigSketch.OvalTest do
   # The circles' and ellipses' layers, geom_sketch_circle/3 and geom_sketch_ellipse/3, drawn by
   # gig_sketch's own geom, `GigSketch.SketchOval`.
 
+  # A position needing every column a circle's or an ellipse's setup writes, moving nothing.
+  defmodule Extents do
+    use Giggly.Position
+
+    defstruct []
+
+    @impl Giggly.Position
+    def required_aesthetics(_extents),
+      do: Enum.map([:a, :b, :xmin, :xmax, :ymin, :ymax], fn name -> {name, "it reads it"} end)
+
+    @impl Giggly.Position
+    def compute_layer(_extents, frame, _axis_types), do: frame
+  end
+
   @circles %{"x" => [2, 5, 8], "y" => [3, 4, 2], "r" => [1, 0.5, 1.5]}
   @ellipses %{"x" => [1, 4], "y" => [1, 3], "a" => [1.5, 0.5], "b" => [0.5, 1]}
 
@@ -63,6 +77,16 @@ defmodule GigSketch.OvalTest do
       assert column(plot, :ymax) == [1.5, 4.0]
     end
 
+    # A position runs after the geom's setup, as ggplot2's does, so it finds the radii and extent.
+    test "a position finds the radii and extent its setup writes" do
+      for {layer, positioned} <- [
+            {circles(), circles(position: Extents)},
+            {ellipses(), ellipses(position: Extents)}
+          ] do
+        assert Giggly.layer_data(positioned) == Giggly.layer_data(layer)
+      end
+    end
+
     test "a row missing its middle or a radius has no extent" do
       plot =
         %{"x" => [1, 2, 3], "y" => [1, 2, nil], "r" => [1, nil, 1]}
@@ -89,6 +113,15 @@ defmodule GigSketch.OvalTest do
         |> Plot.new(%{x: :x, y: :y, r: :name})
         |> GigSketch.geom_sketch_circle()
         |> Giggly.layer_data()
+      end
+
+      for radius <- [:a, :b] do
+        assert_raise ArgumentError, ~r/maps :#{radius} to "name", a :string column/, fn ->
+          %{"x" => [1], "y" => [1], "a" => [1], "b" => [1], "name" => ["p"]}
+          |> Plot.new(Map.merge(%{x: :x, y: :y, a: :a, b: :b}, %{radius => :name}))
+          |> GigSketch.geom_sketch_ellipse()
+          |> Giggly.layer_data()
+        end
       end
     end
   end
@@ -131,11 +164,16 @@ defmodule GigSketch.OvalTest do
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: a row with a radius of 0 draws
     # nothing, and each other its passes' loops.
-    test "draws a loop for each pass of each row with no radius of 0" do
-      rows = %{"x" => [1, 3, 5], "y" => [1, 1, 1], "a" => [1, 0, 1], "b" => [1, 1, 0]}
+    test "draws a loop for each pass of each row with no radius of 0, however small" do
+      rows = %{
+        "x" => [1, 3, 5, 7, 9],
+        "y" => [1, 1, 1, 1, 1],
+        "a" => [1, 0, 1, 0.001, 1],
+        "b" => [1, 1, 0, 1, 0.001]
+      }
 
-      assert length(loops(svg(ellipses([], rows)))) == 2
-      assert length(loops(svg(ellipses([n_passes: 3], rows)))) == 3
+      assert length(loops(svg(ellipses([], rows)))) == 6
+      assert length(loops(svg(ellipses([n_passes: 3], rows)))) == 9
     end
 
     test "draws a row missing its middle or a radius as nothing" do
@@ -176,8 +214,8 @@ defmodule GigSketch.OvalTest do
       assert hachure != []
       assert Enum.all?(hachure, fn [style] -> style =~ "stroke-opacity: 0.50" end)
 
-      assert {column(circles(), :color), column(circles(), :fill)} ==
-               {List.duplicate("#000000", 3), List.duplicate(nil, 3)}
+      assert {column(circles(), :color), column(circles(), :fill), column(circles(), :linewidth)} ==
+               {List.duplicate("#000000", 3), List.duplicate(nil, 3), List.duplicate(0.5, 3)}
     end
 
     # Golden: ggsketch 2.0.0, probe2.R: a layer whose first row's width is missing draws no outline.

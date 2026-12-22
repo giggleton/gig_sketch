@@ -35,7 +35,7 @@ defmodule GigSketch.Ovals do
             color: color,
             color_opacity: color_opacity,
             stroke_width: drawing.stroke_width,
-            dashes: dashes(drawing.dashes)
+            dashes: drawing.dashes
           }
         end)
         |> Enum.filter(fn oval -> oval.radius_x > 0 and oval.radius_y > 0 end)
@@ -46,8 +46,5 @@ defmodule GigSketch.Ovals do
     # A blank line draws no outline.
     defp outline(_outline, :blank), do: {:none, 0.0}
     defp outline(outline, _dashes), do: outline
-
-    defp dashes(:blank), do: :none
-    defp dashes(dashes), do: dashes
   end
 end
