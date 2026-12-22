@@ -63,7 +63,8 @@ bar's hatching, and the bars are stacked unless another `position:` is given:
 `:dashed`, the lines dashed; `:dots`, rows of dots; `:zigzag`, the lines joined end to start;
 `:zigzag_line`, one stroke there and back; `:stipple`, dots at random, more the smaller the gap;
 `:pencil_shade`, loose strokes in two directions; `:scribble`, one loose stroke there and back;
-or `:solid`, filled inside the first outline:
+`:watercolor`, six washes, smaller each time, and specks; or `:solid`, filled inside the first
+outline:
 
 ```elixir
 mpg
@@ -105,6 +106,12 @@ mpg
 mpg
 |> Plot.new(%{x: :drv, fill: :drv})
 |> GigSketch.geom_sketch_bar(fill_style: :scribble)
+```
+
+```elixir
+mpg
+|> Plot.new(%{x: :drv, fill: :drv})
+|> GigSketch.geom_sketch_bar(fill_style: :watercolor)
 ```
 
 A zigzag's or a scribble's joins stay inside the mark, so a shape with a notch or a hole, such

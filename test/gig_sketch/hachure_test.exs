@@ -293,6 +293,149 @@ defmodule GigSketch.HachureTest do
     end
   end
 
+  describe "overlap/4" do
+    @unit [{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}]
+
+    test "is the places inside both shapes, one ring where they are one piece" do
+      shifted = [{5.0, 5.0}, {15.0, 5.0}, {15.0, 15.0}, {5.0, 15.0}]
+
+      assert_ring(Hachure.overlap([@unit], :evenodd, [shifted], :evenodd), [
+        [{5.0, 5.0}, {10.0, 5.0}, {10.0, 10.0}, {5.0, 10.0}]
+      ])
+
+      inner = [{2.0, 3.0}, {7.0, 3.0}, {7.0, 9.0}, {2.0, 9.0}]
+      assert_ring(Hachure.overlap([@unit], :evenodd, [inner], :evenodd), [inner])
+
+      assert Hachure.overlap(
+               [@unit],
+               :evenodd,
+               [[{20.0, 0.0}, {30.0, 0.0}, {25.0, 5.0}]],
+               :evenodd
+             ) == []
+    end
+
+    test "joins the bands into rings with corners only where an edge changes" do
+      diamond = [{5.0, -2.0}, {12.0, 5.0}, {5.0, 12.0}, {-2.0, 5.0}]
+
+      assert_ring(Hachure.overlap([@unit], :evenodd, [diamond], :evenodd), [
+        [
+          {3.0, 0.0},
+          {7.0, 0.0},
+          {10.0, 3.0},
+          {10.0, 7.0},
+          {7.0, 10.0},
+          {3.0, 10.0},
+          {0.0, 7.0},
+          {0.0, 3.0}
+        ]
+      ])
+    end
+
+    test "is in pieces where the shapes overlap apart, a notch between them" do
+      u = [
+        {0.0, 0.0},
+        {30.0, 0.0},
+        {30.0, 30.0},
+        {20.0, 30.0},
+        {20.0, 10.0},
+        {10.0, 10.0},
+        {10.0, 30.0},
+        {0.0, 30.0}
+      ]
+
+      bar = [{-5.0, 15.0}, {35.0, 15.0}, {35.0, 25.0}, {-5.0, 25.0}]
+
+      assert_ring(Hachure.overlap([u], :evenodd, [bar], :evenodd), [
+        [{0.0, 15.0}, {10.0, 15.0}, {10.0, 25.0}, {0.0, 25.0}],
+        [{20.0, 15.0}, {30.0, 15.0}, {30.0, 25.0}, {20.0, 25.0}]
+      ])
+    end
+
+    test "leaves out a hole by the even-odd rule, and fills one wound the same way by winding" do
+      outer = [{0.0, 0.0}, {30.0, 0.0}, {30.0, 30.0}, {0.0, 30.0}]
+      hole = [{10.0, 10.0}, {20.0, 10.0}, {20.0, 20.0}, {10.0, 20.0}]
+      big = [[{-5.0, -5.0}, {35.0, -5.0}, {35.0, 35.0}, {-5.0, 35.0}]]
+
+      assert Hachure.area(Hachure.overlap([outer, hole], :evenodd, big, :evenodd), :evenodd) ==
+               800.0
+
+      assert Hachure.area(Hachure.overlap([outer, hole], :winding, big, :evenodd), :evenodd) ==
+               900.0
+
+      assert Hachure.area(Hachure.overlap(big, :evenodd, [outer, hole], :evenodd), :evenodd) ==
+               800.0
+    end
+  end
+
+  describe "area/2" do
+    test "is the area the shape covers by its rule" do
+      u = [
+        {0.0, 0.0},
+        {30.0, 0.0},
+        {30.0, 30.0},
+        {20.0, 30.0},
+        {20.0, 10.0},
+        {10.0, 10.0},
+        {10.0, 30.0},
+        {0.0, 30.0}
+      ]
+
+      outer = [{0.0, 0.0}, {30.0, 0.0}, {30.0, 30.0}, {0.0, 30.0}]
+      hole = [{10.0, 10.0}, {20.0, 10.0}, {20.0, 20.0}, {10.0, 20.0}]
+
+      assert Hachure.area([u], :evenodd) == 700.0
+      assert Hachure.area([[{0.0, 0.0}, {6.0, 0.0}, {0.0, 6.0}]], :evenodd) == 18.0
+      assert Hachure.area([outer, hole], :evenodd) == 800.0
+      assert Hachure.area([outer, hole], :winding) == 900.0
+      assert Hachure.area([outer, Enum.reverse(hole)], :winding) == 800.0
+    end
+
+    test "counts a ring that crosses itself as it winds" do
+      bow = [{0.0, 0.0}, {10.0, 10.0}, {10.0, 0.0}, {0.0, 10.0}]
+      assert_in_delta Hachure.area([bow], :evenodd), 50.0, 1.0e-9
+    end
+  end
+
+  describe "clear?/4" do
+    test "is a circle wholly inside the shape, its edge touching the outline at most" do
+      outer = [{0.0, 0.0}, {30.0, 0.0}, {30.0, 30.0}, {0.0, 30.0}]
+      hole = [{10.0, 10.0}, {20.0, 10.0}, {20.0, 20.0}, {10.0, 20.0}]
+
+      assert Hachure.clear?([outer], {15.0, 15.0}, 15.0, :evenodd)
+      refute Hachure.clear?([outer], {15.0, 15.0}, 15.1, :evenodd)
+      assert Hachure.clear?([outer, hole], {5.0, 5.0}, 5.0, :evenodd)
+      refute Hachure.clear?([outer, hole], {5.0, 15.0}, 5.1, :evenodd)
+      refute Hachure.clear?([outer, hole], {15.0, 15.0}, 1.0, :evenodd)
+      assert Hachure.clear?([outer, hole], {15.0, 15.0}, 1.0, :winding)
+      refute Hachure.clear?([outer], {40.0, 15.0}, 1.0, :evenodd)
+      assert Hachure.clear?([outer], {0.0, 15.0}, 0.0, :evenodd)
+    end
+  end
+
+  # Rings, in any order, each one of the expected: its corners from any of them on, either way round.
+  defp assert_ring(rings, expected) do
+    assert length(rings) == length(expected)
+
+    for corners <- expected do
+      assert Enum.any?(rings, fn ring -> same_ring?(ring, corners) end),
+             "no ring #{inspect(corners)} in #{inspect(rings)}"
+    end
+  end
+
+  defp same_ring?(ring, corners) when length(ring) != length(corners), do: false
+
+  defp same_ring?(ring, corners) do
+    Enum.any?(0..(length(ring) - 1), fn start ->
+      turned = Enum.drop(ring, start) ++ Enum.take(ring, start)
+
+      Enum.all?(Enum.zip_with(turned, corners, &near?/2)) or
+        Enum.all?(Enum.zip_with([hd(turned) | Enum.reverse(tl(turned))], corners, &near?/2))
+    end)
+  end
+
+  defp near?({x, y}, {other_x, other_y}),
+    do: abs(x - other_x) < 1.0e-9 and abs(y - other_y) < 1.0e-9
+
   defp assert_runs(runs, expected) do
     assert length(runs) == length(expected)
 

@@ -10,6 +10,7 @@ defmodule GigSketch.SketchTest do
   @square %Rectangle{xmin: 216.0, xmax: 504.0, ymin: 144.0, ymax: 432.0, fill: "#FF0000"}
   # The pencil-shade probes' settings: level lines 0.1 in apart.
   @pencil %Sketch{fill_style: :pencil_shade, hachure_angle: 0, hachure_gap: 7.2}
+  @water %Sketch{fill_style: :watercolor}
   # The scribble probes' settings: level lines 0.4 in apart.
   @scribble %Sketch{fill_style: :scribble, hachure_angle: 0, hachure_gap: 28.8}
   @corners [{216.0, 144.0}, {504.0, 144.0}, {504.0, 432.0}, {216.0, 432.0}]
@@ -667,6 +668,132 @@ defmodule GigSketch.SketchTest do
       assert Enum.all?(ends, fn back -> back >= -1.0e-9 and back <= 14.4 + 1.0e-9 end)
       assert_in_delta average(ends), 7.2, 1.5
       assert_in_delta spread(ends), 14.4 / :math.sqrt(12), 1.0
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" watercolour probes: six
+    # washes at 0.13 opacity, then specks at 0.18, whatever the roughness, gap or angle.
+    test "washes a fill six times and then specks it, in the fill's colour" do
+      for {opacity, roughness, angle} <- [{1.0, 1, 45}, {0.5, 4, 0}] do
+        sketch = %{@water | roughness: roughness, hachure_angle: angle}
+        shape = %{@square | fill_opacity: opacity, color: :none}
+        {washes, specks} = Enum.split(Sketch.restyle(sketch, [shape], @size), 6)
+
+        for wash <- washes do
+          assert %Path{fill: "#FF0000", color: :none} = wash
+          assert_in_delta wash.fill_opacity, 0.13 * opacity, 1.0e-12
+        end
+
+        assert specks != []
+
+        for speck <- specks do
+          assert %Circle{fill: "#FF0000", color: :none} = speck
+          assert_in_delta speck.fill_opacity, 0.18 * opacity, 1.0e-12
+        end
+      end
+
+      unlined = %{@square | color: :none}
+
+      assert Sketch.restyle(%{@water | roughness: 4, hachure_gap: 7.2}, [unlined], @size) ==
+               Sketch.restyle(@water, [unlined], @size)
+    end
+
+    # Golden: as above, each wash the shape scaled about the mean of its corners, from 1.05 down
+    # to 0.72 evenly, each corner then moved along each axis by a uniform amount up to 0.02 of the
+    # box's diagonal either way (a standard deviation of 0.0104 to 0.0113 of it).
+    test "scales each wash about the shape's middle, its corners moved a little" do
+      diagonal = distance({216.0, 144.0}, {504.0, 432.0})
+
+      moved =
+        for seed <- 1..5,
+            {wash, index} <-
+              Enum.with_index(
+                Enum.take(Sketch.restyle(%{@water | seed: seed}, [@square], @size), 6)
+              ),
+            index >= 2,
+            scale = 1.05 - index * 0.066,
+            {x, y} <- @corners,
+            expected = {360 + scale * (x - 360), 288 + scale * (y - 288)},
+            {near_x, near_y} =
+              wash.rings
+              |> Enum.concat()
+              |> Enum.min_by(fn place -> distance(place, expected) end),
+            off <- [near_x - elem(expected, 0), near_y - elem(expected, 1)] do
+          off / diagonal
+        end
+
+      assert Enum.all?(moved, fn off -> abs(off) <= 0.02 + 1.0e-12 end)
+      assert_in_delta spread(moved), 0.02 / :math.sqrt(3), 0.0015
+      assert_in_delta average(moved), 0.0, 0.003
+    end
+
+    test "cuts each wash to the shape, clear of a notch and a hole" do
+      hole = [{288.0, 216.0}, {432.0, 216.0}, {432.0, 360.0}, {288.0, 360.0}]
+      ringed = %Path{rings: [@corners, hole], fill: "#FF0000", color: :none}
+      notched = %{@u | color: :none}
+
+      for {shape, rings} <- [{ringed, [@corners, hole]}, {notched, [@u.points]}],
+          seed <- 1..3,
+          wash <- Enum.take(Sketch.restyle(%{@water | seed: seed}, [shape], @size), 6) do
+        assert wash.rings != []
+        drawn = Hachure.area(wash.rings, :evenodd)
+        assert drawn > 0
+
+        assert_in_delta Hachure.area(
+                          Hachure.overlap(wash.rings, :evenodd, rings, :evenodd),
+                          :evenodd
+                        ),
+                        drawn,
+                        1.0e-6 * drawn
+      end
+
+      [outer | _washes] = Sketch.restyle(@water, [%{@square | color: :none}], @size)
+      assert_in_delta Hachure.area(outer.rings, :evenodd), 288.0 * 288.0, 288.0 * 288.0 * 0.03
+    end
+
+    # Golden: as above, ⌊480 × area / diagonal²⌋ places uniformly over the box (240 on a square of
+    # any size, 112 on the 8 × 2 in box), those inside the shape kept, each a circle of a uniform
+    # radius from 0.003 to 0.008 of the diagonal.
+    test "specks as ggsketch does, each speck wholly inside the shape" do
+      wide = %Rectangle{
+        xmin: 72.0,
+        xmax: 648.0,
+        ymin: 216.0,
+        ymax: 360.0,
+        fill: "#FF0000",
+        color: :none
+      }
+
+      for {shape, most} <- [{%{@square | color: :none}, 240}, {wide, 112}] do
+        rings = [corners(shape)]
+        diagonal = distance({shape.xmin, shape.ymin}, {shape.xmax, shape.ymax})
+
+        specks =
+          for seed <- 1..5,
+              speck <- Enum.drop(Sketch.restyle(%{@water | seed: seed}, [shape], @size), 6) do
+            assert Hachure.clear?(rings, {speck.x, speck.y}, speck.radius, :evenodd)
+            speck
+          end
+
+        assert length(specks) <= 5 * most and length(specks) >= 5 * most * 0.93
+
+        radii = Enum.map(specks, fn speck -> speck.radius / diagonal end)
+        assert Enum.all?(radii, fn radius -> radius >= 0.003 and radius <= 0.008 end)
+        assert_in_delta median(radii), 0.0055, 0.0003
+
+        assert_in_delta spread(Enum.map(specks, fn speck -> speck.x end)) /
+                          (shape.xmax - shape.xmin),
+                        1 / :math.sqrt(12),
+                        0.02
+      end
+
+      triangle = %Polygon{
+        points: [{144.0, 72.0}, {576.0, 72.0}, {144.0, 504.0}],
+        fill: "#FF0000",
+        color: :none
+      }
+
+      specks = Enum.drop(Sketch.restyle(@water, [triangle], @size), 6)
+      assert length(specks) > 40 and length(specks) < 80
     end
 
     test "draws hachure lines as steadily as ggsketch's" do

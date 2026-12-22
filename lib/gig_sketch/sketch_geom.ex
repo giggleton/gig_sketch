@@ -181,6 +181,7 @@ defmodule GigSketch.SketchGeom do
              :stipple,
              :pencil_shade,
              :scribble,
+             :watercolor,
              :solid
            ]},
         default: Keyword.get(defaults, :fill_style, :hachure),
@@ -189,7 +190,8 @@ defmodule GigSketch.SketchGeom do
             "`:dashed`, the lines dashed; `:dots`, rows of dots; `:zigzag`, the lines joined " <>
             "end to start; `:zigzag_line`, one stroke there and back; `:stipple`, dots at " <>
             "random; `:pencil_shade`, loose pencil strokes; `:scribble`, one loose stroke there " <>
-            "and back; `:solid`. A zigzag's or a scribble's joins stay inside the mark."
+            "and back; `:watercolor`, washes and specks; `:solid`. A zigzag's or a scribble's " <>
+            "joins stay inside the mark, and a watercolour inside it."
       ],
       hachure_angle: [
         type: {:custom, __MODULE__, :validate_number, []},

@@ -20,7 +20,9 @@ defmodule GigSketch.Sketch do
   #     turned a little, cut short at both ends and drawn twice as smooth bows, bowed even at a
   #     roughness of 0, as ggsketch's are; `:scribble`, the lines each shifted and turned a little,
   #     their ends drawn back at random, chained there and back as one stroke with sharp turns,
-  #     loose even at a roughness of 0, as ggsketch's are; `:solid`, the fill inside the first
+  #     loose even at a roughness of 0, as ggsketch's are; `:watercolor`, six washes of the fill,
+  #     each the shape a little smaller and its corners moved a little, cut to the shape, then
+  #     specks, whatever the hatching's options, as ggsketch's; `:solid`, the fill inside the first
   #     outline stroke; a path's rings each outlined by hand, and filled together by its rule, a
   #     hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
@@ -77,6 +79,20 @@ defmodule GigSketch.Sketch do
   @scribble_change 0.1
   # The points' spacing along a pencil shade's or a scribble's stroke, as ggsketch's.
   @freehand_step 7.2
+  # A watercolour, as ggsketch's: how many washes, the shape scaled about the mean of its corners
+  # from the largest down to the smallest evenly, each corner moved either way along each axis by
+  # up to a share of the box's diagonal, each wash as opaque as a share of the fill; its specks,
+  # as many as the density times the shape's area over the diagonal squared, their radii from the
+  # smallest to the largest share of the diagonal, each as opaque as a share of the fill.
+  @wash_count 6
+  @wash_largest 1.05
+  @wash_smallest 0.72
+  @wash_jitter 0.02
+  @wash_opacity 0.13
+  @speck_density 480
+  @speck_smallest 0.003
+  @speck_largest 0.008
+  @speck_opacity 0.18
 
   defstruct roughness: 1,
             bowing: 1,
@@ -97,6 +113,7 @@ defmodule GigSketch.Sketch do
           | :stipple
           | :pencil_shade
           | :scribble
+          | :watercolor
           | :solid
 
   @type t :: %__MODULE__{
@@ -223,6 +240,42 @@ defmodule GigSketch.Sketch do
     |> Enum.flat_map_reduce(random, fn place, random ->
       dot(place, @stipple_share * gap, @stipple_wobble, shape, sketch, random)
     end)
+  end
+
+  # Watercolour: `@wash_count` washes by `washed/6`, each a path of the rings where it overlaps
+  # the shape, so none spills past the outline as ggsketch's outer ones do; then the specks,
+  # places uniformly over the box, each a circle of a uniform radius, kept where it lies wholly
+  # inside, drawn whether kept or not so the count is the box's (the plan's "Group 2").
+  defp fill(rings, rule, _outlines, shape, %{fill_style: :watercolor}, random) do
+    points = Enum.concat(rings)
+    {low_x, high_x} = points |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+    {low_y, high_y} = points |> Enum.map(fn {_x, y} -> y end) |> Enum.min_max()
+    diagonal = distance({low_x, low_y}, {high_x, high_y})
+    count = length(points)
+
+    centre =
+      {Enum.sum_by(points, fn {x, _y} -> x end) / count,
+       Enum.sum_by(points, fn {_x, y} -> y end) / count}
+
+    {washes, random} =
+      Enum.map_reduce(0..(@wash_count - 1), random, fn index, random ->
+        scale = @wash_largest - index * (@wash_largest - @wash_smallest) / (@wash_count - 1)
+        washed({rings, rule}, centre, scale, diagonal, shape, random)
+      end)
+
+    specks = floor(@speck_density * Hachure.area(rings, rule) / diagonal ** 2)
+
+    {specks, random} =
+      Enum.flat_map_reduce(1..specks//1, random, fn _index, random ->
+        {across, random} = :rand.uniform_s(random)
+        {up, random} = :rand.uniform_s(random)
+        {size, random} = :rand.uniform_s(random)
+        place = {low_x + across * (high_x - low_x), low_y + up * (high_y - low_y)}
+        radius = (@speck_smallest + size * (@speck_largest - @speck_smallest)) * diagonal
+        {speck(place, radius, {rings, rule}, shape), random}
+      end)
+
+    {washes ++ specks, random}
   end
 
   # Scribble: the hachure lines, each shifted and turned a little by `scribbled/5`, chained one way
@@ -432,6 +485,50 @@ defmodule GigSketch.Sketch do
   defp curve({from_x, from_y}, {control_x, control_y}, {to_x, to_y}, time) do
     {(1 - time) ** 2 * from_x + 2 * time * (1 - time) * control_x + time ** 2 * to_x,
      (1 - time) ** 2 * from_y + 2 * time * (1 - time) * control_y + time ** 2 * to_y}
+  end
+
+  # One wash: the shape scaled about its centre, each corner then moved along each axis by a
+  # uniform amount up to `@wash_jitter` of the diagonal either way, cut to the shape and filled
+  # with no outline at `@wash_opacity` of the fill's opacity.
+  defp washed({rings, rule}, {centre_x, centre_y}, scale, diagonal, shape, random) do
+    reach = @wash_jitter * diagonal
+
+    {moved, random} =
+      Enum.map_reduce(rings, random, fn ring, random ->
+        Enum.map_reduce(ring, random, fn {x, y}, random ->
+          {across, random} = :rand.uniform_s(random)
+          {up, random} = :rand.uniform_s(random)
+
+          {{centre_x + scale * (x - centre_x) + (2 * across - 1) * reach,
+            centre_y + scale * (y - centre_y) + (2 * up - 1) * reach}, random}
+        end)
+      end)
+
+    wash = %Path{
+      rings: Hachure.overlap(moved, rule, rings, rule),
+      fill: shape.fill,
+      fill_opacity: @wash_opacity * shape.fill_opacity,
+      color: :none
+    }
+
+    {wash, random}
+  end
+
+  # One speck: a circle with no outline at `@speck_opacity` of the fill's opacity, or none where
+  # it would not lie wholly inside the shape.
+  defp speck({x, y} = place, radius, {rings, rule}, shape) do
+    if Hachure.clear?(rings, place, radius, rule),
+      do: [
+        %Circle{
+          x: x,
+          y: y,
+          radius: radius,
+          fill: shape.fill,
+          fill_opacity: @speck_opacity * shape.fill_opacity,
+          color: :none
+        }
+      ],
+      else: []
   end
 
   # One scribble line: shifted across itself by a normal amount, `@scribble_shift` points its

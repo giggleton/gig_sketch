@@ -26,9 +26,10 @@ defmodule GigSketch do
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
   way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
   gap), shaded (`:pencil_shade`, loose strokes in two directions), scribbled (`:scribble`, one
-  loose stroke there and back, joined only inside the mark) or `:solid`; `hachure_angle:`, the
-  hatching's angle in degrees; `hachure_gap:`, the gap between its lines in millimetres, or
-  `:auto`; and `fill_weight:`, its lines' width in millimetres.
+  loose stroke there and back, joined only inside the mark), washed (`:watercolor`, six washes
+  of the fill, smaller each time, and specks, whatever the hatching's options) or `:solid`;
+  `hachure_angle:`, the hatching's angle in degrees; `hachure_gap:`, the gap between its lines in
+  millimetres, or `:auto`; and `fill_weight:`, its lines' width in millimetres.
 
       iex> svg =
       ...>   %{"x" => ["a", "b", "c"], "y" => [3, 5, 2]}
