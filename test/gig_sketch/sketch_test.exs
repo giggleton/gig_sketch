@@ -90,7 +90,15 @@ defmodule GigSketch.SketchTest do
     test "rounds a rectangle's corners as ggsketch's, each from its own side" do
       wide = %Rectangle{xmin: 72.0, xmax: 648.0, ymin: 216.0, ymax: 360.0, fill: "#FF0000"}
 
-      for {shape, share, places} <- [{@square, 0.5, 24}, {wide, 0.25, 24}, {wide, 1, 20}] do
+      # Given from its right and its top, a rectangle is rounded alike.
+      turned = %{@square | xmin: 504.0, xmax: 216.0, ymin: 432.0, ymax: 144.0}
+
+      for {shape, share, places} <- [
+            {@square, 0.5, 24},
+            {wide, 0.25, 24},
+            {wide, 1, 20},
+            {turned, 0.5, 24}
+          ] do
         ring = rounded_ring(shape, share)
         sketch = %Sketch{roughness: 0, passes: 1, hachure_angle: 0, corner_radius: share}
         drawn = Sketch.restyle(sketch, [shape], @size)
@@ -108,6 +116,31 @@ defmodule GigSketch.SketchTest do
         assert Enum.all?(hachure, fn line ->
                  on_ring?(hd(line.points), ring) and on_ring?(List.last(line.points), ring)
                end)
+      end
+    end
+
+    # A place given twice running would be a side of no length, drawn as a stroke of its own. At
+    # 0.75 the tiny box's straight sides are 0.75 pt long: two places that near are still two.
+    test "draws each place of a rounded outline once, however small the rectangle" do
+      tiny = %Rectangle{xmin: 300.0, xmax: 303.0, ymin: 200.0, ymax: 203.0, fill: :none}
+
+      for {shape, share} <- [{tiny, 0.5}, {tiny, 0.75}, {tiny, 1}, {@square, 1}, {@square, 0}] do
+        ring = rounded_ring(shape, share)
+
+        [outline] =
+          Sketch.restyle(
+            %Sketch{roughness: 0, passes: 1, corner_radius: share},
+            [%{shape | fill: :none}],
+            @size
+          )
+
+        for corner <- ring,
+            do:
+              assert(Enum.any?(outline.points, fn place -> distance(place, corner) < 1.0e-6 end))
+
+        assert outline.points
+               |> Enum.chunk_every(2, 1, :discard)
+               |> Enum.all?(fn [place, next] -> distance(place, next) > 1.0e-6 end)
       end
     end
 
@@ -784,6 +817,14 @@ defmodule GigSketch.SketchTest do
           assert abs(near_y - elem(expected, 1)) <= reach + 1.0e-9
         end
       end
+    end
+
+    test "washes nothing into a shape of no size" do
+      dot = %Rectangle{xmin: 5.0, xmax: 5.0, ymin: 1.0, ymax: 1.0, fill: "#FF0000"}
+
+      assert @water
+             |> Sketch.restyle([dot], @size)
+             |> Enum.all?(fn line -> line.color == "#000000" end)
     end
 
     test "cuts each wash to the shape, clear of a notch and a hole" do

@@ -25,9 +25,9 @@ defmodule GigSketch.Sketch do
   #     specks, whatever the hatching's options, as ggsketch's; `:solid`, the fill inside the first
   #     outline stroke; a path's rings each outlined by hand, and filled together by its rule, a
   #     hole left clear;
-  #   * a rectangle with a `corner_radius` above 0 is drawn as ggsketch rounds its, a polygon each
-  #     of whose corners is a quarter of an ellipse that share of half its width across and of half
-  #     its height up, so its outline and every fill follow the rounding;
+  #   * a rectangle is its four corners, or, with a `corner_radius` above 0, a polygon rounded as
+  #     ggsketch rounds its, each corner a quarter of an ellipse that share of half its width
+  #     across and of half its height up, so its outline and every fill follow the rounding;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
   #
@@ -156,18 +156,6 @@ defmodule GigSketch.Sketch do
     {stroked(strokes, segment, segment.color, segment.opacity, segment.arrow), random}
   end
 
-  defp sketched(%Rectangle{} = rectangle, %{corner_radius: radius} = sketch, random)
-       when radius == 0 do
-    corners = [
-      {rectangle.xmin, rectangle.ymin},
-      {rectangle.xmax, rectangle.ymin},
-      {rectangle.xmax, rectangle.ymax},
-      {rectangle.xmin, rectangle.ymax}
-    ]
-
-    filled([corners], :evenodd, rectangle, sketch, random)
-  end
-
   defp sketched(%Rectangle{} = rectangle, sketch, random),
     do: filled([rounded(rectangle, sketch.corner_radius)], :evenodd, rectangle, sketch, random)
 
@@ -194,20 +182,21 @@ defmodule GigSketch.Sketch do
     {stroked(strokes, circle, color, opacity, :none), random}
   end
 
-  # A rectangle with round corners, as ggsketch rounds its: each corner a quarter of an ellipse
-  # `share` of half the rectangle's width across and of half its height up, drawn through
-  # `@corner_points` places evenly round it, anticlockwise from its bottom right; a place where
-  # two corners meet, at a share of 1, is given once.
+  # A rectangle's corners in order from its `xmin` and `ymin`, each rounded as ggsketch rounds
+  # them: a quarter of an ellipse `share` of half the rectangle's width across and of half its
+  # height up, drawn through `@corner_points` places evenly round it. A place given twice running,
+  # every corner's at a share of 0 and where two corners meet at 1, is given once, so a share of 0
+  # draws the four corners alone. A rectangle given from its right or its top has its across or up
+  # below 0, which turns each corner's quarter to face its own corner still.
   defp rounded(rectangle, share) do
-    {left, right} = Enum.min_max([rectangle.xmin, rectangle.xmax])
-    {bottom, top} = Enum.min_max([rectangle.ymin, rectangle.ymax])
+    %{xmin: left, xmax: right, ymin: bottom, ymax: top} = rectangle
     {across, up} = {share * (right - left) / 2, share * (top - bottom) / 2}
 
     [
+      {{left + across, bottom + up}, 180},
       {{right - across, bottom + up}, -90},
       {{right - across, top - up}, 0},
-      {{left + across, top - up}, 90},
-      {{left + across, bottom + up}, 180}
+      {{left + across, top - up}, 90}
     ]
     |> Enum.flat_map(fn {{centre_x, centre_y}, start} ->
       Enum.map(0..(@corner_points - 1), fn step ->
@@ -316,7 +305,10 @@ defmodule GigSketch.Sketch do
         washed({rings, rule}, centre, scale, diagonal, shape, random)
       end)
 
-    specks = floor(@speck_density * Hachure.area(rings, rule) / diagonal ** 2)
+    specks =
+      if diagonal == 0,
+        do: 0,
+        else: floor(@speck_density * Hachure.area(rings, rule) / diagonal ** 2)
 
     {specks, random} =
       Enum.flat_map_reduce(1..specks//1, random, fn _index, random ->
@@ -328,7 +320,7 @@ defmodule GigSketch.Sketch do
         {speck(place, radius, {rings, rule}, shape), random}
       end)
 
-    {washes ++ specks, random}
+    {Enum.reject(washes, fn wash -> wash.rings == [] end) ++ specks, random}
   end
 
   # Scribble: the hachure lines, each shifted and turned a little by `scribbled/5`, chained one way
