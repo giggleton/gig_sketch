@@ -25,7 +25,7 @@ defmodule GigSketch do
   (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
   way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
-  gap) or `:solid`; `hachure_angle:`, the hatching's angle in degrees; `hachure_gap:`, the gap
+  gap), shaded (`:pencil_shade`, loose strokes in two directions) or `:solid`; `hachure_angle:`, the hatching's angle in degrees; `hachure_gap:`, the gap
   between its lines in millimetres, or `:auto`; and
   `fill_weight:`, its lines' width in millimetres.
 

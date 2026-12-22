@@ -18,7 +18,8 @@ defmodule GigSketch.Hachure do
   #
   # `inside?/3` says whether a straight line between two places stays inside the shape, its outline
   # counted inside, which is where a zigzag fill joins its lines; `covers?/3` whether a place is,
-  # which is where a stipple keeps its dots.
+  # which is where a stipple keeps its dots; `across/4` where one line through a place at its own
+  # angle runs inside, which is where a pencil shade's turned lines are cut.
 
   @typedoc "A place in points from the box's bottom left, y up."
   @type point :: {float(), float()}
@@ -51,17 +52,29 @@ defmodule GigSketch.Hachure do
       when is_list(rings) and gap > 0 and is_number(degrees) and rule in [:evenodd, :winding] do
     angle = degrees * :math.pi() / 180
 
-    edges =
-      Enum.flat_map(rings, fn ring ->
-        ring
-        |> Enum.map(fn point -> turned(point, -angle) end)
-        |> closed_edges()
-      end)
-
-    case edges do
+    case turned_edges(rings, angle) do
       [] -> []
       edges -> scan(edges, gap, angle, rule)
     end
+  end
+
+  # The runs of the line through a place at an angle that lie inside the shape, found as each of
+  # `lines/4`'s lines is.
+  @doc false
+  @spec across([ring()], point(), number(), :evenodd | :winding) :: [segment()]
+  def across(rings, place, degrees, rule)
+      when is_list(rings) and is_number(degrees) and rule in [:evenodd, :winding] do
+    angle = degrees * :math.pi() / 180
+    {_along, level} = turned(place, -angle)
+    rings |> turned_edges(angle) |> level_segments(level, angle, rule)
+  end
+
+  defp turned_edges(rings, angle) do
+    Enum.flat_map(rings, fn ring ->
+      ring
+      |> Enum.map(fn point -> turned(point, -angle) end)
+      |> closed_edges()
+    end)
   end
 
   # Each edge not level, as {lowest y, highest y, x at the lowest, x per unit of y, 1 running up

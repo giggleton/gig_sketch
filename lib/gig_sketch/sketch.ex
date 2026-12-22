@@ -16,7 +16,9 @@ defmodule GigSketch.Sketch do
   #     0; `:cross_hatch`, those and the same at the angle plus 90; `:dashed` and `:dots`, each
   #     line dashed or dotted, steadier still; `:zigzag` and `:zigzag_line`, the lines joined, a
   #     join only where it stays inside; `:stipple`, dots at random places inside, more the
-  #     smaller the gap; `:solid`, the fill inside the first outline stroke; a
+  #     smaller the gap; `:pencil_shade`, the lines and a sparser set a little steeper, each
+  #     turned a little, cut short at both ends and drawn twice as smooth bows, bowed even at a
+  #     roughness of 0, as ggsketch's are; `:solid`, the fill inside the first outline stroke; a
   #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
@@ -47,6 +49,18 @@ defmodule GigSketch.Sketch do
   @stipple_most 3000
   @stipple_share 0.12
   @stipple_wobble 0.3
+  # A pencil shade, as ggsketch's drawings show it: its second lines' turn from the first in
+  # degrees and their spacing in gaps; how far a line's slope strays, as a share of it (a standard
+  # deviation); how much of its length each end is cut back at most; its two strokes' bow, a
+  # standard deviation per root point of length, times the roughness but never less than
+  # `@pencil_least_roughness`; and the points' spacing along a stroke.
+  @pencil_turn 18.3
+  @pencil_spread 1.75
+  @pencil_slant 0.125
+  @pencil_trim 0.18
+  @pencil_bow 0.1
+  @pencil_least_roughness 0.8
+  @pencil_step 7.2
 
   defstruct roughness: 1,
             bowing: 1,
@@ -58,7 +72,15 @@ defmodule GigSketch.Sketch do
             fill_weight: @default_fill_weight
 
   @type fill_style ::
-          :hachure | :cross_hatch | :dots | :dashed | :zigzag | :zigzag_line | :stipple | :solid
+          :hachure
+          | :cross_hatch
+          | :dots
+          | :dashed
+          | :zigzag
+          | :zigzag_line
+          | :stipple
+          | :pencil_shade
+          | :solid
 
   @type t :: %__MODULE__{
           roughness: number(),
@@ -186,6 +208,23 @@ defmodule GigSketch.Sketch do
     end)
   end
 
+  # Pencil shading: the hachure lines at the angle, and at the angle plus `@pencil_turn`
+  # `@pencil_spread` gaps apart, each shaded by `shaded/7` (the plan's "Group 2").
+  defp fill(rings, rule, _outlines, shape, %{fill_style: :pencil_shade} = sketch, random) do
+    gap = gap(rings, sketch)
+    angle = sketch.hachure_angle
+
+    [{angle, gap}, {angle + @pencil_turn, @pencil_spread * gap}]
+    |> Enum.flat_map(fn {degrees, spacing} ->
+      rings
+      |> Hachure.lines(spacing, degrees, rule)
+      |> Enum.map(fn line -> {line, degrees} end)
+    end)
+    |> Enum.flat_map_reduce(random, fn {line, degrees}, random ->
+      shaded(line, degrees, {rings, rule}, shape, sketch, random)
+    end)
+  end
+
   defp fill(rings, rule, _outlines, shape, sketch, random) do
     gap = gap(rings, sketch)
 
@@ -286,6 +325,70 @@ defmodule GigSketch.Sketch do
     Enum.flat_map_reduce(places, random, fn place, random ->
       dot(place, @dot_share * gap, @dot_wobble, shape, sketch, random)
     end)
+  end
+
+  # One pencil line: its slope scaled by a random factor about 1, `@pencil_slant` its standard
+  # deviation, so a level or upright line keeps its angle; turned so about its middle and cut where
+  # it leaves the shape there; each end cut back by a random share of its length up to
+  # `@pencil_trim`; and drawn twice between those ends, each stroke one smooth bow.
+  defp shaded({from, to}, degrees, {rings, rule}, shape, sketch, random) do
+    middle = between(from, to, 0.5)
+    {slant, random} = :rand.normal_s(random)
+    radians = degrees * :math.pi() / 180
+
+    slanted =
+      :math.atan2((1 + @pencil_slant * slant) * :math.sin(radians), :math.cos(radians)) * 180 /
+        :math.pi()
+
+    case Hachure.across(rings, middle, slanted, rule) do
+      [] ->
+        {[], random}
+
+      pieces ->
+        {start, finish} =
+          Enum.min_by(pieces, fn {start, finish} ->
+            distance(start, middle) + distance(middle, finish) - distance(start, finish)
+          end)
+
+        {head, random} = :rand.uniform_s(random)
+        {tail, random} = :rand.uniform_s(random)
+        from = between(start, finish, @pencil_trim * head)
+        to = between(start, finish, 1 - @pencil_trim * tail)
+        {first, random} = bowed(from, to, {rings, rule}, sketch, random)
+        {second, random} = bowed(from, to, {rings, rule}, sketch, random)
+        {[fill_line(first, shape, sketch), fill_line(second, shape, sketch)], random}
+    end
+  end
+
+  # One smooth stroke between two places: a quadratic curve whose control lies off the line at a
+  # random share of its way along, so the stroke bows out most a quarter to three quarters along,
+  # by a normal amount, `@pencil_bow` times the root of its length its standard deviation, times
+  # the roughness, toward the other side where its peak would leave the shape (a line along the
+  # outline); a point every `@pencil_step` points, and one at least between its ends.
+  defp bowed({from_x, from_y} = from, {to_x, to_y} = to, {rings, rule}, sketch, random) do
+    length = distance(from, to)
+    {height, random} = :rand.normal_s(random)
+    {share, random} = :rand.uniform_s(random)
+
+    bow =
+      2 * height * @pencil_bow * :math.sqrt(length) *
+        max(sketch.roughness, @pencil_least_roughness)
+
+    {along_x, along_y} = between(from, to, share)
+    {off_x, off_y} = {-bow * (to_y - from_y) / length, bow * (to_x - from_x) / length}
+
+    control =
+      if Hachure.covers?(rings, curve(from, {along_x + off_x, along_y + off_y}, to, 0.5), rule),
+        do: {along_x + off_x, along_y + off_y},
+        else: {along_x - off_x, along_y - off_y}
+
+    count = max(2, ceil(length / @pencil_step))
+    {Enum.map(0..count, fn index -> curve(from, control, to, index / count) end), random}
+  end
+
+  defp curve({from_x, from_y}, {control_x, control_y}, {to_x, to_y}, time) do
+    {(1 - time) ** 2 * from_x + 2 * time * (1 - time) * control_x + time ** 2 * to_x,
+     (1 - time) ** 2 * from_y + 2 * time * (1 - time) * control_y + time ** 2 * to_y}
   end
 
   # One dot of a fill: a loop round its place, as rough as the sketch times `wobble`.

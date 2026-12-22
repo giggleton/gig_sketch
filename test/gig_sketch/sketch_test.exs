@@ -8,6 +8,8 @@ defmodule GigSketch.SketchTest do
   @size {720.0, 576.0}
   # ggsketch's probes' 4 in square, in points from the panel's corner.
   @square %Rectangle{xmin: 216.0, xmax: 504.0, ymin: 144.0, ymax: 432.0, fill: "#FF0000"}
+  # The pencil-shade probes' settings: level lines 0.1 in apart.
+  @pencil %Sketch{fill_style: :pencil_shade, hachure_angle: 0, hachure_gap: 7.2}
   @corners [{216.0, 144.0}, {504.0, 144.0}, {504.0, 432.0}, {216.0, 432.0}]
   # A U, a notch cut down from its top to 60 pt above its bottom.
   @u %Polygon{
@@ -298,6 +300,112 @@ defmodule GigSketch.SketchTest do
           )
 
         assert_in_delta stray, expected, 0.1
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes,
+    # level, 0.1 in apart: the hatching's lines and lines 18.3 degrees steeper 1.75 gaps apart,
+    # 40 and 29 in a 4 in square, 60 and 36 in a 2 by 6 in one, each drawn twice between the same
+    # ends.
+    test "pencil-shades with ggsketch's lines, each stroked twice" do
+      tall = %Rectangle{xmin: 288.0, xmax: 432.0, ymin: 72.0, ymax: 504.0, fill: "#FF0000"}
+
+      for {shape, count} <- [{@square, 138}, {tall, 192}] do
+        strokes = fill(Sketch.restyle(@pencil, [shape], @size))
+
+        assert length(strokes) == count
+
+        for [first, second] <- Enum.chunk_every(strokes, 2) do
+          assert hd(first.points) == hd(second.points)
+          assert List.last(first.points) == List.last(second.points)
+          refute first.points == second.points
+          assert first.stroke_width == @pencil.fill_weight
+        end
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes:
+    # level lines stay level; the steeper ones lie 18.3 degrees up, 2.2 either way (a standard
+    # deviation); at 45 degrees the first lines stray 3.75 either way.
+    test "turns each line by its slope, so a level one stays level" do
+      angles =
+        for seed <- 1..5,
+            stroke <- fill(Sketch.restyle(%{@pencil | seed: seed}, [@square], @size)),
+            do: slope(stroke.points)
+
+      {level, steeper} = Enum.split_with(angles, fn angle -> abs(angle) < 8 end)
+
+      assert length(level) == 400
+      assert Enum.all?(level, fn angle -> abs(angle) < 1.0e-9 end)
+      assert_in_delta average(steeper), 18.3, 0.5
+      assert_in_delta spread(steeper), 2.2, 0.5
+
+      diagonal =
+        for seed <- 1..5,
+            stroke <-
+              fill(Sketch.restyle(%{@pencil | seed: seed, hachure_angle: 45}, [@square], @size)),
+            slope(stroke.points) < 55.5,
+            do: slope(stroke.points) - 45
+
+      assert_in_delta spread(diagonal), 3.75, 0.75
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes:
+    # each end cut back by up to 18% of the line, 9% the median; ggsketch's turned and bowed
+    # strokes run past the outline, gig_sketch's stay inside it (the plan's decision S5).
+    test "cuts each line to the shape, its ends back by up to 18%, and bows it inside" do
+      trims =
+        for seed <- 1..5,
+            stroke <- fill(Sketch.restyle(%{@pencil | seed: seed}, [@square], @size)),
+            slope(stroke.points) == 0.0,
+            {x, _y} <- [hd(stroke.points), List.last(stroke.points)],
+            do: min(x - 216.0, 504.0 - x) / 288.0
+
+      assert Enum.all?(trims, fn trim -> trim >= 0 and trim <= 0.18 + 1.0e-9 end)
+      assert_in_delta median(trims), 0.09, 0.02
+
+      for angle <- [30, 45, 72],
+          stroke <-
+            fill(
+              Sketch.restyle(
+                %{@pencil | hachure_angle: angle, hachure_gap: 28.8},
+                [@square],
+                @size
+              )
+            ),
+          {x, y} <- stroke.points do
+        assert x >= 216.0 - 1.0e-9 and x <= 504.0 + 1.0e-9
+        assert y >= 144.0 - 1.0e-9 and y <= 432.0 + 1.0e-9
+      end
+
+      # Level lines 7.2 pt apart from 144 pt up: the first lies along the square's foot.
+      for seed <- 1..5,
+          stroke <- fill(Sketch.restyle(%{@pencil | seed: seed}, [@square], @size)),
+          {_x, y} <- stroke.points,
+          do: assert(y >= 144.0 - 1.0e-9 and y <= 432.0 + 1.0e-9)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" pencil-shade probes: a
+    # stroke bows out from the line between its ends a median 0.068 pt times the root of its
+    # length at a roughness of 1, as much times the roughness above that, 0.8 of it below 0.8.
+    # Moved by `@pencil_bow` and `@pencil_least_roughness`.
+    test "bows each stroke as ggsketch's do" do
+      for {roughness, expected} <- [{0, 0.8 * 0.068}, {1, 0.068}, {2, 2 * 0.068}] do
+        bows =
+          for seed <- 1..5,
+              stroke <-
+                fill(
+                  Sketch.restyle(%{@pencil | seed: seed, roughness: roughness}, [@square], @size)
+                ) do
+            {from, to} = {hd(stroke.points), List.last(stroke.points)}
+
+            bow =
+              stroke.points |> Enum.map(fn point -> off_chord(point, from, to) end) |> Enum.max()
+
+            bow / :math.sqrt(distance(from, to))
+          end
+
+        assert_in_delta median(bows), expected, 0.15 * expected
       end
     end
 
@@ -601,6 +709,19 @@ defmodule GigSketch.SketchTest do
   end
 
   defp dot_centre(dot), do: mean(Enum.drop(dot.points, -1))
+
+  # A stroke's angle in degrees, from its first point to its last.
+  defp slope(points) do
+    {{from_x, from_y}, {to_x, to_y}} = {hd(points), List.last(points)}
+    :math.atan2(to_y - from_y, to_x - from_x) * 180 / :math.pi()
+  end
+
+  defp average(values), do: Enum.sum(values) / length(values)
+
+  defp spread(values) do
+    middle = average(values)
+    :math.sqrt(Enum.sum_by(values, fn value -> (value - middle) ** 2 end) / length(values))
+  end
 
   defp mean(points) do
     count = length(points)

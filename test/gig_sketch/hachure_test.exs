@@ -261,6 +261,47 @@ defmodule GigSketch.HachureTest do
     end
   end
 
+  describe "across/4" do
+    test "runs the line through a place at its angle from edge to edge" do
+      box = [[{0.0, 0.0}, {300.0, 0.0}, {300.0, 200.0}, {0.0, 200.0}]]
+
+      assert_runs(Hachure.across(box, {100.0, 50.0}, 0, :evenodd), [{{0.0, 50.0}, {300.0, 50.0}}])
+
+      assert_runs(Hachure.across(box, {100.0, 50.0}, 90, :evenodd), [
+        {{100.0, 0.0}, {100.0, 200.0}}
+      ])
+
+      assert_runs(Hachure.across(box, {150.0, 100.0}, 45, :evenodd), [
+        {{50.0, 0.0}, {250.0, 200.0}}
+      ])
+
+      assert Hachure.across(box, {100.0, 250.0}, 0, :evenodd) == []
+    end
+
+    test "leaves out a hole by the even-odd rule, and runs on through one wound the same way" do
+      outer = [{0.0, 0.0}, {300.0, 0.0}, {300.0, 200.0}, {0.0, 200.0}]
+      hole = [{100.0, 50.0}, {200.0, 50.0}, {200.0, 150.0}, {100.0, 150.0}]
+
+      assert_runs(Hachure.across([outer, hole], {50.0, 100.0}, 0, :evenodd), [
+        {{0.0, 100.0}, {100.0, 100.0}},
+        {{200.0, 100.0}, {300.0, 100.0}}
+      ])
+
+      assert_runs(Hachure.across([outer, hole], {50.0, 100.0}, 0, :winding), [
+        {{0.0, 100.0}, {300.0, 100.0}}
+      ])
+    end
+  end
+
+  defp assert_runs(runs, expected) do
+    assert length(runs) == length(expected)
+
+    Enum.zip_with(runs, expected, fn {{from_x, from_y}, {to_x, to_y}}, {{x0, y0}, {x1, y1}} ->
+      for {value, want} <- [{from_x, x0}, {from_y, y0}, {to_x, x1}, {to_y, y1}],
+          do: assert_in_delta(value, want, 1.0e-9)
+    end)
+  end
+
   defp on_square?({x, y}) do
     inside? = x > 216 - 1.0e-9 and x < 504 + 1.0e-9 and y > 144 - 1.0e-9 and y < 432 + 1.0e-9
 
