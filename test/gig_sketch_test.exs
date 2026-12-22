@@ -315,6 +315,7 @@ defmodule GigSketchTest do
             :zigzag_line,
             :stipple,
             :pencil_shade,
+            :scribble,
             :solid
           ] do
         assert %Plot{} = GigSketch.geom_sketch_col(plot, fill_style: style, hachure_gap: 0.5)

@@ -180,6 +180,7 @@ defmodule GigSketch.SketchGeom do
              :zigzag_line,
              :stipple,
              :pencil_shade,
+             :scribble,
              :solid
            ]},
         default: Keyword.get(defaults, :fill_style, :hachure),
@@ -187,8 +188,8 @@ defmodule GigSketch.SketchGeom do
           "How a mark is filled: `:hachure`, parallel lines; `:cross_hatch`, lines both ways; " <>
             "`:dashed`, the lines dashed; `:dots`, rows of dots; `:zigzag`, the lines joined " <>
             "end to start; `:zigzag_line`, one stroke there and back; `:stipple`, dots at " <>
-            "random; `:pencil_shade`, loose pencil strokes; `:solid`. A zigzag's joins stay " <>
-            "inside the mark."
+            "random; `:pencil_shade`, loose pencil strokes; `:scribble`, one loose stroke there " <>
+            "and back; `:solid`. A zigzag's or a scribble's joins stay inside the mark."
       ],
       hachure_angle: [
         type: {:custom, __MODULE__, :validate_number, []},

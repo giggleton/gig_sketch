@@ -18,8 +18,11 @@ defmodule GigSketch.Sketch do
   #     join only where it stays inside; `:stipple`, dots at random places inside, more the
   #     smaller the gap; `:pencil_shade`, the lines and a sparser set a little steeper, each
   #     turned a little, cut short at both ends and drawn twice as smooth bows, bowed even at a
-  #     roughness of 0, as ggsketch's are; `:solid`, the fill inside the first outline stroke; a
-  #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
+  #     roughness of 0, as ggsketch's are; `:scribble`, the lines each shifted and turned a little,
+  #     their ends drawn back at random, chained there and back as one stroke with sharp turns,
+  #     loose even at a roughness of 0, as ggsketch's are; `:solid`, the fill inside the first
+  #     outline stroke; a path's rings each outlined by hand, and filled together by its rule, a
+  #     hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
   #
@@ -53,14 +56,26 @@ defmodule GigSketch.Sketch do
   # degrees and their spacing in gaps; how far a line's slope strays, as a share of it (a standard
   # deviation); how much of its length each end is cut back at most; its two strokes' bow, a
   # standard deviation per root point of length, times the roughness but never less than
-  # `@pencil_least_roughness`; and the points' spacing along a stroke.
+  # `@pencil_least_roughness`.
   @pencil_turn 18.3
   @pencil_spread 1.75
   @pencil_slant 0.125
   @pencil_trim 0.18
   @pencil_bow 0.1
   @pencil_least_roughness 0.8
-  @pencil_step 7.2
+  # A scribble's lines, as ggsketch's drawings show them: how far each is shifted across itself in
+  # points and turned in degrees (standard deviations), times (14 + roughness²) / 15 but never
+  # less, ggsketch's growth at roughnesses of 1, 2 and 4.
+  @scribble_shift 1.3
+  @scribble_turn 0.5
+  # How far back, as a share of the gap, a scribble line's ends may be drawn: ggsketch's ends stray
+  # past the outline by a standard deviation of 0.12 to 0.17 of the gap, as a uniform share of half
+  # the gap does.
+  @scribble_trim 0.5
+  # The least share of a scribble line that its turned run must keep, or the line is kept as it was.
+  @scribble_least 0.9
+  # The points' spacing along a pencil shade's or a scribble's stroke, as ggsketch's.
+  @freehand_step 7.2
 
   defstruct roughness: 1,
             bowing: 1,
@@ -80,6 +95,7 @@ defmodule GigSketch.Sketch do
           | :zigzag_line
           | :stipple
           | :pencil_shade
+          | :scribble
           | :solid
 
   @type t :: %__MODULE__{
@@ -208,6 +224,26 @@ defmodule GigSketch.Sketch do
     end)
   end
 
+  # Scribble: the hachure lines, each shifted and turned a little by `scribbled/5`, chained one way
+  # and back as `:zigzag_line`'s are, each chain one stroke (the plan's "Group 2").
+  defp fill(rings, rule, _outlines, shape, %{fill_style: :scribble} = sketch, random) do
+    gap = gap(rings, sketch)
+
+    {lines, random} =
+      rings
+      |> Hachure.lines(gap, sketch.hachure_angle, rule)
+      |> Enum.map_reduce(random, fn line, random ->
+        scribbled(line, gap, {rings, rule}, sketch, random)
+      end)
+
+    strokes =
+      lines
+      |> chained({rings, rule})
+      |> Enum.map(fn chain -> fill_line(traced(chain), shape, sketch) end)
+
+    {strokes, random}
+  end
+
   # Pencil shading: the hachure lines at the angle, and at the angle plus `@pencil_turn`
   # `@pencil_spread` gaps apart, each shaded by `shaded/7` (the plan's "Group 2").
   defp fill(rings, rule, _outlines, shape, %{fill_style: :pencil_shade} = sketch, random) do
@@ -257,7 +293,23 @@ defmodule GigSketch.Sketch do
     end)
   end
 
-  defp hatched(hachures, _gap, {rings, rule}, shape, %{fill_style: :zigzag_line} = sketch, random) do
+  defp hatched(hachures, _gap, region, shape, %{fill_style: :zigzag_line} = sketch, random) do
+    hachures
+    |> chained(region)
+    |> Enum.flat_map_reduce(random, fn run, random ->
+      fill_stroke(run, @line_wobble, shape, sketch, random)
+    end)
+  end
+
+  defp hatched(hachures, gap, _region, shape, sketch, random) do
+    Enum.flat_map_reduce(hachures, random, fn hachure, random ->
+      along(hachure, gap, shape, sketch, random)
+    end)
+  end
+
+  # Lines chained one way and back: every other one reversed, each joined to the one before where
+  # the join stays inside the shape, as many chains as joins that would not, each its corners.
+  defp chained(hachures, {rings, rule}) do
     hachures
     |> Enum.with_index()
     |> Enum.map(fn
@@ -274,15 +326,7 @@ defmodule GigSketch.Sketch do
         [Enum.reverse(line)]
     end)
     |> Enum.reverse()
-    |> Enum.flat_map_reduce(random, fn run, random ->
-      fill_stroke(Enum.reverse(run), @line_wobble, shape, sketch, random)
-    end)
-  end
-
-  defp hatched(hachures, gap, _region, shape, sketch, random) do
-    Enum.flat_map_reduce(hachures, random, fn hachure, random ->
-      along(hachure, gap, shape, sketch, random)
-    end)
+    |> Enum.map(&Enum.reverse/1)
   end
 
   # What one hachure line draws: itself; dashes `@dash_share` of the gap long with as long a
@@ -362,7 +406,7 @@ defmodule GigSketch.Sketch do
   # random share of its way along, so the stroke bows out most a quarter to three quarters along,
   # by a normal amount, `@pencil_bow` times the root of its length its standard deviation, times
   # the roughness, toward the other side where its peak would leave the shape (a line along the
-  # outline); a point every `@pencil_step` points, and one at least between its ends.
+  # outline); a point every `@freehand_step` points, and one at least between its ends.
   defp bowed({from_x, from_y} = from, {to_x, to_y} = to, {rings, rule}, sketch, random) do
     length = distance(from, to)
     {height, random} = :rand.normal_s(random)
@@ -380,13 +424,80 @@ defmodule GigSketch.Sketch do
         do: {along_x + off_x, along_y + off_y},
         else: {along_x - off_x, along_y - off_y}
 
-    count = max(2, ceil(length / @pencil_step))
+    count = max(2, ceil(length / @freehand_step))
     {Enum.map(0..count, fn index -> curve(from, control, to, index / count) end), random}
   end
 
   defp curve({from_x, from_y}, {control_x, control_y}, {to_x, to_y}, time) do
     {(1 - time) ** 2 * from_x + 2 * time * (1 - time) * control_x + time ** 2 * to_x,
      (1 - time) ** 2 * from_y + 2 * time * (1 - time) * control_y + time ** 2 * to_y}
+  end
+
+  # One scribble line: shifted across itself by a normal amount, `@scribble_shift` points its
+  # standard deviation, and turned about its middle by one, `@scribble_turn` degrees, each times
+  # (14 + roughness²) / 15 but never less, and cut to the run of the shape through the shifted
+  # middle, or kept as it was where the line so moved misses the shape or keeps less than
+  # `@scribble_least` of its length, as a line along an edge does, turned across it; then each
+  # end drawn back by a uniform share of `@scribble_trim` of the gap, a quarter of the line at
+  # most, so the ends stray as ggsketch's do past the outline, and the joins between them slant.
+  defp scribbled({{from_x, from_y} = from, {to_x, to_y} = to}, gap, {rings, rule}, sketch, random) do
+    weight = max(1, (14 + sketch.roughness ** 2) / 15)
+    {shift, random} = :rand.normal_s(random)
+    {turn, random} = :rand.normal_s(random)
+    length = distance(from, to)
+    {middle_x, middle_y} = between(from, to, 0.5)
+    across = shift * @scribble_shift * weight / length
+
+    middle =
+      {middle_x - across * (to_y - from_y), middle_y + across * (to_x - from_x)}
+
+    degrees =
+      :math.atan2(to_y - from_y, to_x - from_x) * 180 / :math.pi() +
+        turn * @scribble_turn * weight
+
+    runs =
+      rings
+      |> Hachure.across(middle, degrees, rule)
+      |> Enum.sort_by(fn {start, finish} ->
+        distance(start, middle) + distance(middle, finish) - distance(start, finish)
+      end)
+      |> Enum.take(1)
+      |> Enum.filter(fn {start, finish} ->
+        distance(start, finish) >= @scribble_least * length
+      end)
+
+    {start, finish} =
+      case runs do
+        [run] -> run
+        [] -> {from, to}
+      end
+
+    most = min(@scribble_trim * gap, distance(start, finish) / 4)
+    {head, random} = :rand.uniform_s(random)
+    {tail, random} = :rand.uniform_s(random)
+    {{toward(start, finish, head * most), toward(finish, start, tail * most)}, random}
+  end
+
+  # The place a distance from one place toward another, never the same place: no hachure line or
+  # run of one has no length.
+  defp toward(from, to, along), do: between(from, to, along / distance(from, to))
+
+  # One stroke through a chain's corners, straight between them, a point every `@freehand_step`
+  # points or less.
+  defp traced([first | _rest] = corners) do
+    points =
+      corners
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.flat_map(fn [from, to] -> straight(from, to) end)
+
+    [first | points]
+  end
+
+  # The places every `@freehand_step` points or less from one place to another, the first left
+  # out.
+  defp straight(from, to) do
+    steps = max(1, ceil(distance(from, to) / @freehand_step))
+    Enum.map(1..steps, fn index -> between(from, to, index / steps) end)
   end
 
   # One dot of a fill: a loop round its place, as rough as the sketch times `wobble`.

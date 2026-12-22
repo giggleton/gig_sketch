@@ -10,6 +10,8 @@ defmodule GigSketch.SketchTest do
   @square %Rectangle{xmin: 216.0, xmax: 504.0, ymin: 144.0, ymax: 432.0, fill: "#FF0000"}
   # The pencil-shade probes' settings: level lines 0.1 in apart.
   @pencil %Sketch{fill_style: :pencil_shade, hachure_angle: 0, hachure_gap: 7.2}
+  # The scribble probes' settings: level lines 0.4 in apart.
+  @scribble %Sketch{fill_style: :scribble, hachure_angle: 0, hachure_gap: 28.8}
   @corners [{216.0, 144.0}, {504.0, 144.0}, {504.0, 432.0}, {216.0, 432.0}]
   # A U, a notch cut down from its top to 60 pt above its bottom.
   @u %Polygon{
@@ -504,6 +506,95 @@ defmodule GigSketch.SketchTest do
     # between its ends a median 0.75 pt at roughness 1 and 1.49 pt at 2, a third of an outline's
     # wobble. One seed of ggsketch's against six of ours, so the bar is wide. Moved by
     # `@line_wobble`, and by `GigSketch.Rough`'s reaches.
+    test "scribbles one stroke there and back along the hachure lines" do
+      [stroke] = fill(Sketch.restyle(@scribble, [@square], @size))
+      levels = [@corners] |> Hachure.lines(28.8, 0) |> Enum.map(fn {{_x, y}, _to} -> y end)
+      lines = stroke.points |> turns() |> Enum.chunk_every(2)
+
+      assert length(lines) == length(levels)
+
+      lines
+      |> Enum.zip(levels)
+      |> Enum.with_index()
+      |> Enum.each(fn {{[{from_x, from_y}, {to_x, to_y}], level}, index} ->
+        assert_in_delta (from_y + to_y) / 2, level, 6.0
+        assert abs(to_x - from_x) > 288 - 28.8
+        assert to_x > from_x == (rem(index, 2) == 0)
+      end)
+    end
+
+    test "draws a scribble's points 0.1 in apart at most, and only inside the shape" do
+      for angle <- [0, 30, 45, 90], gap <- [7.2, 28.8], seed <- 1..3 do
+        sketch = %{@scribble | hachure_angle: angle, hachure_gap: gap, seed: seed}
+        [stroke] = fill(Sketch.restyle(sketch, [@square], @size))
+
+        for [from, to] <- Enum.chunk_every(stroke.points, 2, 1, :discard) do
+          assert distance(from, to) <= 7.2 + 1.0e-9
+          assert Hachure.inside?([@corners], {from, to}, :evenodd)
+        end
+      end
+    end
+
+    test "breaks a scribble where a join would leave the shape" do
+      strokes = fill(Sketch.restyle(%{@scribble | hachure_gap: 20.0}, [@u], @size))
+
+      assert length(strokes) > 1
+
+      for line <- strokes, [from, to] <- Enum.chunk_every(line.points, 2, 1, :discard) do
+        assert Hachure.inside?([@u.points], {from, to}, :evenodd)
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" scribble probes: each
+    # level line 0.1 in apart is turned by a standard deviation of 0.41 degrees and its middle
+    # shifted by 1.05 pt, the same at a roughness of 0 or 1, 1.2 times that at 2 and twice at 4.
+    # Moved by `@scribble_shift`, `@scribble_turn` and the roughness's weight.
+    test "shifts and turns each scribble line as ggsketch's, more at a rougher sketch" do
+      levels = [@corners] |> Hachure.lines(7.2, 0) |> Enum.map(fn {{_x, y}, _to} -> y end)
+
+      stray = fn roughness ->
+        lines =
+          for seed <- 1..5,
+              sketch = %{@scribble | hachure_gap: 7.2, roughness: roughness, seed: seed},
+              [stroke] = fill(Sketch.restyle(sketch, [@square], @size)),
+              {[{from_x, from_y}, {to_x, to_y}], level} <-
+                Enum.zip(Enum.chunk_every(turns(stroke.points), 2), levels) do
+            {:math.atan((to_y - from_y) / (to_x - from_x)) * 180 / :math.pi(),
+             (from_y + to_y) / 2 - level}
+          end
+
+        {lines |> Enum.map(fn {turn, _shift} -> turn end) |> spread(),
+         lines |> Enum.map(fn {_turn, shift} -> shift end) |> spread()}
+      end
+
+      {turn, shift} = stray.(1)
+      assert_in_delta turn, 0.5, 0.1
+      assert_in_delta shift, 1.3, 0.2
+      assert stray.(0) == stray.(1)
+
+      for {roughness, growth} <- [{2, 1.2}, {4, 2.0}] do
+        {rough_turn, rough_shift} = stray.(roughness)
+        assert_in_delta rough_turn / turn, growth, 0.15 * growth
+        assert_in_delta rough_shift / shift, growth, 0.15 * growth
+      end
+    end
+
+    # Golden: as above, its ends past the outline by 0.12 to 0.17 of the gap either way (a
+    # standard deviation); kept inside, ours are drawn back from it by up to half the gap.
+    test "draws each scribble line's ends back from the outline by up to half the gap" do
+      ends =
+        for seed <- 1..5,
+            [stroke] = fill(Sketch.restyle(%{@scribble | seed: seed}, [@square], @size)),
+            [{from_x, _from_y}, {to_x, _to_y}] <- Enum.chunk_every(turns(stroke.points), 2),
+            x <- [from_x, to_x] do
+          min(x - 216, 504 - x)
+        end
+
+      assert Enum.all?(ends, fn back -> back >= -1.0e-9 and back <= 14.4 + 1.0e-9 end)
+      assert_in_delta average(ends), 7.2, 1.5
+      assert_in_delta spread(ends), 14.4 / :math.sqrt(12), 1.0
+    end
+
     test "draws hachure lines as steadily as ggsketch's" do
       square = %Rectangle{xmin: 72.0, xmax: 648.0, ymin: 72.0, ymax: 504.0, fill: "#FF0000"}
 
@@ -799,6 +890,20 @@ defmodule GigSketch.SketchTest do
   end
 
   defp dot_centre(dot), do: mean(Enum.drop(dot.points, -1))
+
+  # A stroke's corners: its ends, and every point where it turns.
+  defp turns(points) do
+    middle =
+      points
+      |> Enum.chunk_every(3, 1, :discard)
+      |> Enum.filter(fn [{before_x, before_y}, {x, y}, {next_x, next_y}] ->
+        abs((x - before_x) * (next_y - y) - (y - before_y) * (next_x - x)) >
+          1.0e-6 * distance({before_x, before_y}, {x, y}) * distance({x, y}, {next_x, next_y})
+      end)
+      |> Enum.map(fn [_before, corner, _next] -> corner end)
+
+    [hd(points)] ++ middle ++ [List.last(points)]
+  end
 
   # A stroke's angle in degrees, from its first point to its last.
   defp slope(points) do
