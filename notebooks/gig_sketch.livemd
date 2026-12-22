@@ -550,6 +550,43 @@ Plot.new()
 |> GigSketch.geom_sketch_function(fun: &:math.sin/1, xlim: {0, 2 * :math.pi()})
 ```
 
+## Annotations
+
+`GigSketch.annotate_sketch/3` draws marks placed by values given in the call rather than by the
+plot's data, each look one value or one per annotation, here a box round the lightest cars and a
+ring of two colours:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.annotate_sketch(:rect,
+  xmin: 1.4,
+  xmax: 2.3,
+  ymin: 26,
+  ymax: 35,
+  fill: "gold",
+  alpha: 0.3
+)
+|> GigSketch.annotate_sketch(:point,
+  x: [5.25, 5.424],
+  y: [10.4, 10.4],
+  colour: ["firebrick", "steelblue"],
+  size: 6
+)
+```
+
+`GigSketch.annotate_sketch_underline/2` underlines by hand, here a note Giggly's own
+`Giggly.Plot.annotate/3` writes, underlined in two strokes:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> Plot.annotate(:text, x: 3.75, y: 33, label: "the light cars go furthest")
+|> GigSketch.annotate_sketch_underline(x: 2.6, xend: 4.9, y: 31.8, strokes: 2)
+```
+
 ## The sketch theme
 
 `GigSketch.theme_sketch/2` puts the plot on cream paper, with fainter grid lines, grey text and

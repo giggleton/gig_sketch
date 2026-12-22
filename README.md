@@ -35,7 +35,10 @@ The layers, each named for the Giggly function whose marks it draws:
 - points and dots, as loops: `geom_sketch_point/3`, `geom_sketch_jitter/3`,
   `geom_sketch_count/3`, `geom_sketch_qq/3` and `geom_sketch_dotplot/3`;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
-  `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`.
+  `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
+- annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles and polygons placed
+  by values given in the call, each look one value or one per annotation, and
+  `annotate_sketch_underline/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
 and `seed:`, the same seed drawing the same plot. The filled ones take the fill's too:
@@ -67,6 +70,9 @@ Where it differs:
   between 0.04 and 0.4 inches, so a wide area's lines lie further apart, and its stipple's dots
   are fewer and bigger, than ggsketch's.
 - `corner_radius:` outside 0 to 1 is refused; ggsketch takes it as the nearer end.
+- An annotation titles no axis; ggsketch's, built from its layer functions, titles an axis the
+  plot's mapping leaves untitled. `annotate_sketch_underline/2` refuses `strokes: 0`, where
+  ggsketch draws one stroke.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
-  ggsketch's layers of its own (pies, radar charts, annotations and the rest).
+  ggsketch's layers of its own (pies, radar charts, circles, arrows, callouts and the rest).

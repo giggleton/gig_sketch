@@ -11,7 +11,8 @@ defmodule GigSketch do
   `geom_sketch_segment/3`, `geom_sketch_curve/3`, `geom_sketch_contour/3`), reference lines
   (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points and dots as loops
   (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`) and summaries (`geom_sketch_boxplot/3`,
-  `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`). Each adds a layer to a `Giggly.Plot`, through
+  `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and `annotate_sketch/3` and
+  `annotate_sketch_underline/2` draw annotations by hand. Each adds a layer to a `Giggly.Plot`, through
   `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand, so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
   `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
@@ -969,6 +970,80 @@ defmodule GigSketch do
       function
     )
   end
+
+  @annotation_geoms [
+    point: GigSketch.SketchPoint,
+    line: GigSketch.SketchLine,
+    path: GigSketch.SketchPath,
+    segment: GigSketch.SketchSegment,
+    rect: GigSketch.SketchRect,
+    polygon: GigSketch.SketchPolygon
+  ]
+
+  @doc """
+  Adds an annotation drawn by hand: marks placed by values given here rather than by the plot's
+  data, as `Giggly.Plot.annotate/3` places them, drawn by the sketched geom `geom` names:
+  `:point`, `:line`, `:path`, `:segment`, `:rect` or `:polygon`, each drawn as its
+  `geom_sketch_*` function draws it.
+
+  Its positions, the `x` and `y` of points, lines, paths and polygons, a segment's `xend` and
+  `yend` too, a rectangle's `xmin`, `xmax`, `ymin` and `ymax`, are each one value or a list, one
+  per annotation, and so is each look (`colour:`, `fill:`, `alpha:`, `linewidth:` and the rest);
+  the hand's and the fill's options take one value. It takes nothing from the plot's mapping and
+  is drawn in no legend.
+
+      iex> svg =
+      ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.annotate_sketch(:rect,
+      ...>     xmin: 1.5,
+      ...>     xmax: 2.5,
+      ...>     ymin: 2,
+      ...>     ymax: 4,
+      ...>     fill: "gold",
+      ...>     roughness: 0
+      ...>   )
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "#FFD700"
+      true
+  """
+  @spec annotate_sketch(Plot.t(), atom(), keyword()) :: Plot.t()
+  def annotate_sketch(%Plot{} = plot, geom, options) when is_list(options) do
+    function = "GigSketch.annotate_sketch/3"
+
+    case Keyword.fetch(@annotation_geoms, geom) do
+      {:ok, module} ->
+        Plot.annotate(plot, module, [function: function] ++ options)
+
+      :error ->
+        names = Enum.map_join(@annotation_geoms, ", ", fn {name, _module} -> inspect(name) end)
+        raise ArgumentError, "#{function} draws with #{names}, got: #{inspect(geom)}"
+    end
+  end
+
+  @doc """
+  Underlines by hand: a line from each `x` to its `xend` at its `y`, each one value or a list, one
+  per underline, drawn in `strokes:` strokes, each a stroke of its own over the same place, so
+  more strokes draw a heavier, looser line.
+
+  It takes a segment's looks and options (`alpha:`, `linetype:`, `arrow:`, `lineend:`) beside its
+  own, but no `yend:`, which is its `y`, and no `n_passes:`, as each stroke is drawn once.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchUnderline.options())}
+
+      iex> plot =
+      ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.annotate_sketch_underline(x: 1.5, xend: 2.5, y: 4.6, strokes: 2)
+      iex> length(plot.reversed_layers)
+      2
+  """
+  @spec annotate_sketch_underline(Plot.t(), keyword()) :: Plot.t()
+  def annotate_sketch_underline(%Plot{} = plot, options) when is_list(options),
+    do: GigSketch.SketchUnderline.annotate(plot, options)
 
   @doc """
   Draws everything but the marks on cream paper: fainter grid lines, grey text and ticks, a bold
