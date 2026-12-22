@@ -13,7 +13,9 @@ defmodule GigSketch.SketchGeom do
   # Its options are the delegate's, then `roughness:`, `bowing:`, `n_passes:` and `seed:`, as
   # ggsketch names them, a point's but `bowing:`, since its loops do not bow; and a filled geom's
   # `fill_style:`, `hachure_angle:`, `hachure_gap:` and `fill_weight:`, so Giggly's layer call
-  # refuses a fill option on a line or a point, naming the function. `hachure_gap` is millimetres,
+  # refuses a fill option on a line or a point, naming the function; and, where the geom says it
+  # is `rounded:` (bars, rectangles, tiles), `corner_radius:`, as ggsketch takes it on those
+  # alone. A legend key is drawn with square corners, as ggsketch's are. `hachure_gap` is millimetres,
   # as every length a layer takes is, `:auto` the sketch's own rule. Its looks default to
   # ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a point's
   # black, the delegate's for everything else.
@@ -39,7 +41,8 @@ defmodule GigSketch.SketchGeom do
     :fill_style,
     :hachure_angle,
     :hachure_gap,
-    :fill_weight
+    :fill_weight,
+    :corner_radius
   ]
 
   @doc false
@@ -51,6 +54,7 @@ defmodule GigSketch.SketchGeom do
     # Giggly's own geoms state their marks' widths beside their functions, out of a plugin's
     # reach, so a sketched geom whose delegate's marks have one (a bar's, a violin's) says so.
     own_width = Keyword.get(options, :own_width, false)
+    rounded = Keyword.get(options, :rounded, false)
 
     quote do
       use Giggly.Geom
@@ -62,7 +66,13 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def options,
-        do: GigSketch.SketchGeom.options(unquote(delegate), unquote(kind), unquote(defaults))
+        do:
+          GigSketch.SketchGeom.options(
+            unquote(delegate),
+            unquote(kind),
+            unquote(defaults),
+            unquote(rounded)
+          )
 
       @impl Giggly.Geom
       def new(options) do
@@ -127,7 +137,11 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def draw_key(geom, key, context),
-        do: GigSketch.SketchGeom.styled(Giggly.Geom.draw_key(geom.delegate, key, context), geom)
+        do:
+          GigSketch.SketchGeom.styled(
+            Giggly.Geom.draw_key(geom.delegate, key, context),
+            GigSketch.SketchGeom.squared(geom)
+          )
 
       @impl Giggly.Geom
       def key_size(geom, key, context), do: Giggly.Geom.key_size(geom.delegate, key, context)
@@ -140,10 +154,10 @@ defmodule GigSketch.SketchGeom do
   # The options a sketched geom takes: its delegate's, then the sketch's, its fill's where its
   # marks are filled; a point's loops do not bow, so it takes no `bowing:`. `defaults` gives the
   # geom's own roughness, and its bowing and fill style where they are not ggsketch's usual 1 and
-  # `:hachure`, as ggsketch's layers each take their own.
+  # `:hachure`, as ggsketch's layers each take their own; `rounded` adds `corner_radius:`.
   @doc false
-  @spec options(module(), kind(), keyword()) :: keyword()
-  def options(delegate, kind, defaults) do
+  @spec options(module(), kind(), keyword(), boolean()) :: keyword()
+  def options(delegate, kind, defaults, rounded) do
     sketch = [
       roughness: [
         type: {:custom, __MODULE__, :validate_non_negative, []},
@@ -212,10 +226,22 @@ defmodule GigSketch.SketchGeom do
       ]
     ]
 
-    case kind do
-      :filled -> delegate.options() ++ sketch ++ fill
-      :stroked -> delegate.options() ++ sketch
-      :point -> delegate.options() ++ Keyword.delete(sketch, :bowing)
+    corners = [
+      corner_radius: [
+        type: {:custom, __MODULE__, :validate_share, []},
+        default: 0,
+        doc:
+          "How round each mark's corners are, from 0, square, to 1: each corner a quarter of " <>
+            "an ellipse that share of half the mark's width across and of half its height up, " <>
+            "so 1 draws the mark as an ellipse."
+      ]
+    ]
+
+    case {kind, rounded} do
+      {:filled, true} -> delegate.options() ++ sketch ++ fill ++ corners
+      {:filled, false} -> delegate.options() ++ sketch ++ fill
+      {:stroked, false} -> delegate.options() ++ sketch
+      {:point, false} -> delegate.options() ++ Keyword.delete(sketch, :bowing)
     end
   end
 
@@ -289,12 +315,22 @@ defmodule GigSketch.SketchGeom do
   @spec styled([Geom.primitive()], %{sketch: Sketch.t()}) :: [Styled.t()]
   def styled(primitives, geom), do: [%Styled{primitives: primitives, style: geom.sketch}]
 
+  # The geom with its sketch's corners square, as its legend keys are drawn.
+  @doc false
+  @spec squared(%{sketch: Sketch.t()}) :: %{sketch: Sketch.t()}
+  def squared(geom), do: %{geom | sketch: %{geom.sketch | corner_radius: 0}}
+
   @doc false
   @spec validate_non_negative(term()) :: {:ok, number()} | {:error, String.t()}
   def validate_non_negative(value) when is_number(value) and value >= 0, do: {:ok, value}
 
   def validate_non_negative(value),
     do: {:error, "expected a number, 0 or more, got: #{inspect(value)}"}
+
+  @doc false
+  @spec validate_share(term()) :: {:ok, number()} | {:error, String.t()}
+  def validate_share(value) when is_number(value) and value >= 0 and value <= 1, do: {:ok, value}
+  def validate_share(value), do: {:error, "expected a number from 0 to 1, got: #{inspect(value)}"}
 
   @doc false
   @spec validate_number(term()) :: {:ok, number()} | {:error, String.t()}

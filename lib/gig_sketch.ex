@@ -29,7 +29,10 @@ defmodule GigSketch do
   loose stroke there and back, joined only inside the mark), washed (`:watercolor`, six washes
   of the fill, smaller each time, and specks, whatever the hatching's options) or `:solid`;
   `hachure_angle:`, the hatching's angle in degrees; `hachure_gap:`, the gap between its lines in
-  millimetres, or `:auto`; and `fill_weight:`, its lines' width in millimetres.
+  millimetres, or `:auto`; and `fill_weight:`, its lines' width in millimetres. Bars, histograms,
+  rectangles and tiles take `corner_radius:` too, from 0, square, to 1: each corner a quarter of
+  an ellipse that share of half the mark's width across and of half its height up, so 1 draws
+  the mark as an ellipse; its legend keys stay square.
 
       iex> svg =
       ...>   %{"x" => ["a", "b", "c"], "y" => [3, 5, 2]}

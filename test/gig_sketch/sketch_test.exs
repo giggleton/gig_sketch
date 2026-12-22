@@ -83,6 +83,41 @@ defmodule GigSketch.SketchTest do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe3.R and probe8.R: the hachure lines
     # first, one stroke each, in the fill's colour 1.07 pt wide (fill weight 0.5 mm), straight at
     # roughness 0; then the outline's two strokes in its colour.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" corner probes: each
+    # corner a quarter of an ellipse, corner_radius of half the width across and of half the
+    # height up, drawn through a place every 18°, so at 1 the mark is an ellipse; the hatching
+    # ends on the rounded outline.
+    test "rounds a rectangle's corners as ggsketch's, each from its own side" do
+      wide = %Rectangle{xmin: 72.0, xmax: 648.0, ymin: 216.0, ymax: 360.0, fill: "#FF0000"}
+
+      for {shape, share, places} <- [{@square, 0.5, 24}, {wide, 0.25, 24}, {wide, 1, 20}] do
+        ring = rounded_ring(shape, share)
+        sketch = %Sketch{roughness: 0, passes: 1, hachure_angle: 0, corner_radius: share}
+        drawn = Sketch.restyle(sketch, [shape], @size)
+        {hachure, [outline]} = Enum.split_while(drawn, fn line -> line.color == "#FF0000" end)
+
+        assert length(ring) == places
+
+        for corner <- ring,
+            do:
+              assert(Enum.any?(outline.points, fn place -> distance(place, corner) < 1.0e-6 end))
+
+        assert Enum.all?(outline.points, fn place -> on_ring?(place, ring) end)
+        assert hachure != []
+
+        assert Enum.all?(hachure, fn line ->
+                 on_ring?(hd(line.points), ring) and on_ring?(List.last(line.points), ring)
+               end)
+      end
+    end
+
+    test "draws a rectangle of no size alike, round-cornered or not" do
+      dot = %Rectangle{xmin: 5.0, xmax: 5.0, ymin: 1.0, ymax: 1.0, fill: "#FF0000"}
+
+      assert Sketch.restyle(%Sketch{corner_radius: 0.5}, [dot], @size) ==
+               Sketch.restyle(%Sketch{}, [dot], @size)
+    end
+
     test "fills a rectangle with hachure lines in the fill's colour before its outline" do
       drawn = Sketch.restyle(%Sketch{roughness: 0}, [@square], @size)
       {hachure, outline} = Enum.split_while(drawn, fn line -> line.color == "#FF0000" end)
@@ -1105,6 +1140,42 @@ defmodule GigSketch.SketchTest do
   end
 
   defp fill(drawn), do: Enum.filter(drawn, fn line -> line.color == "#FF0000" end)
+
+  # A rectangle's outline with its corners rounded as ggsketch rounds them, a place where two
+  # corners meet given once.
+  defp rounded_ring(rectangle, share) do
+    {across, up} =
+      {share * (rectangle.xmax - rectangle.xmin) / 2,
+       share * (rectangle.ymax - rectangle.ymin) / 2}
+
+    places =
+      for {{centre_x, centre_y}, start} <- [
+            {{rectangle.xmax - across, rectangle.ymin + up}, -90},
+            {{rectangle.xmax - across, rectangle.ymax - up}, 0},
+            {{rectangle.xmin + across, rectangle.ymax - up}, 90},
+            {{rectangle.xmin + across, rectangle.ymin + up}, 180}
+          ],
+          degrees <- [0, 18, 36, 54, 72, 90],
+          angle = (start + degrees) * :math.pi() / 180,
+          do: {centre_x + across * :math.cos(angle), centre_y + up * :math.sin(angle)}
+
+    places
+    |> Enum.chunk_every(2, 1, [hd(places)])
+    |> Enum.reject(fn [place, next] -> distance(place, next) < 1.0e-6 end)
+    |> Enum.map(fn [place, _next] -> place end)
+  end
+
+  # Whether a place lies on a ring's outline, within a millionth of a point.
+  defp on_ring?({x, y}, ring) do
+    ring
+    |> Enum.zip(tl(ring) ++ [hd(ring)])
+    |> Enum.any?(fn {{from_x, from_y}, {to_x, to_y}} ->
+      {run_x, run_y} = {to_x - from_x, to_y - from_y}
+      share = ((x - from_x) * run_x + (y - from_y) * run_y) / (run_x * run_x + run_y * run_y)
+      share = share |> max(0.0) |> min(1.0)
+      distance({x, y}, {from_x + share * run_x, from_y + share * run_y}) < 1.0e-6
+    end)
+  end
 
   defp assert_points(points, expected) do
     assert length(points) == length(expected)

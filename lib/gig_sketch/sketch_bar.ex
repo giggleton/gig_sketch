@@ -8,5 +8,6 @@ defmodule GigSketch.SketchBar do
     delegate: Giggly.Geom.Bar,
     kind: :filled,
     roughness: 1,
-    own_width: true
+    own_width: true,
+    rounded: true
 end

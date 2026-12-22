@@ -9,5 +9,6 @@ defmodule GigSketch.SketchTile do
     kind: :filled,
     roughness: 1,
     own_width: true,
+    rounded: true,
     looks: [color: :none, fill: "#A6A6A6", linewidth: 0.5]
 end

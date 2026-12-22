@@ -41,7 +41,9 @@ Each takes Giggly's options for its marks and its stat, and the hand's: `roughne
 and `seed:`, the same seed drawing the same plot. The filled ones take the fill's too:
 `fill_style:` (`:hachure`, `:cross_hatch`, `:dashed`, `:dots`, `:zigzag`, `:zigzag_line`,
 `:stipple`, `:pencil_shade`, `:scribble`, `:watercolor` or `:solid`), `hachure_angle:`, `hachure_gap:` and
-`fill_weight:`.
+`fill_weight:`. Bars, histograms, rectangles and tiles take `corner_radius:`, from 0 to 1, each
+corner a quarter of an ellipse that share of half the mark's width across and of half its height
+up.
 
 ## Relationship to ggsketch
 
@@ -64,6 +66,7 @@ Where it differs:
 - Every shape's fill is spaced by the rule ggsketch uses for rectangles, 15% of its smaller side
   between 0.04 and 0.4 inches, so a wide area's lines lie further apart, and its stipple's dots
   are fewer and bigger, than ggsketch's.
-- Not yet: `roughness` mapped from the data, `corner_radius:`, a line's `medium:`,
+- `corner_radius:` outside 0 to 1 is refused; ggsketch takes it as the nearer end.
+- Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts, annotations and the rest).

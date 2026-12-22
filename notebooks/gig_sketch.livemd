@@ -133,6 +133,17 @@ mpg
 |> GigSketch.geom_sketch_bar(hachure_angle: -30, hachure_gap: 2, fill_weight: 1)
 ```
 
+Bars, histograms, rectangles and tiles take `corner_radius:`, from 0, square, to 1. Each corner is
+a quarter of an ellipse that share of half the mark's width across and of half its height up, so
+a tall bar's corners are taller than they are wide, and 1 draws each bar as an ellipse. The
+legend's keys stay square:
+
+```elixir
+mpg
+|> Plot.new(%{x: :drv, fill: :drv})
+|> GigSketch.geom_sketch_bar(corner_radius: 0.3, fill_style: :cross_hatch)
+```
+
 ## How the hand strays
 
 `roughness:` is how far each stroke strays, 0 drawing it straight; `bowing:` how far it bows out

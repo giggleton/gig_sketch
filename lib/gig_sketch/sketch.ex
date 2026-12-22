@@ -25,6 +25,9 @@ defmodule GigSketch.Sketch do
   #     specks, whatever the hatching's options, as ggsketch's; `:solid`, the fill inside the first
   #     outline stroke; a path's rings each outlined by hand, and filled together by its rule, a
   #     hole left clear;
+  #   * a rectangle with a `corner_radius` above 0 is drawn as ggsketch rounds its, a polygon each
+  #     of whose corners is a quarter of an ellipse that share of half its width across and of half
+  #     its height up, so its outline and every fill follow the rounding;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
   #
@@ -84,6 +87,9 @@ defmodule GigSketch.Sketch do
   # up to a share of the box's diagonal, each wash as opaque as a share of the fill; its specks,
   # as many as the density times the shape's area over the diagonal squared, their radii from the
   # smallest to the largest share of the diagonal, each as opaque as a share of the fill.
+  # How many places each of a rounded rectangle's corners is drawn through, as ggsketch's, one
+  # every 18°.
+  @corner_points 6
   @wash_count 6
   @wash_largest 1.05
   @wash_smallest 0.72
@@ -101,7 +107,8 @@ defmodule GigSketch.Sketch do
             fill_style: :hachure,
             hachure_angle: 45,
             hachure_gap: :auto,
-            fill_weight: @default_fill_weight
+            fill_weight: @default_fill_weight,
+            corner_radius: 0
 
   @type fill_style ::
           :hachure
@@ -124,7 +131,8 @@ defmodule GigSketch.Sketch do
           fill_style: fill_style(),
           hachure_angle: number(),
           hachure_gap: number() | :auto,
-          fill_weight: number()
+          fill_weight: number(),
+          corner_radius: number()
         }
 
   @doc false
@@ -148,7 +156,8 @@ defmodule GigSketch.Sketch do
     {stroked(strokes, segment, segment.color, segment.opacity, segment.arrow), random}
   end
 
-  defp sketched(%Rectangle{} = rectangle, sketch, random) do
+  defp sketched(%Rectangle{} = rectangle, %{corner_radius: radius} = sketch, random)
+       when radius == 0 do
     corners = [
       {rectangle.xmin, rectangle.ymin},
       {rectangle.xmax, rectangle.ymin},
@@ -158,6 +167,9 @@ defmodule GigSketch.Sketch do
 
     filled([corners], :evenodd, rectangle, sketch, random)
   end
+
+  defp sketched(%Rectangle{} = rectangle, sketch, random),
+    do: filled([rounded(rectangle, sketch.corner_radius)], :evenodd, rectangle, sketch, random)
 
   defp sketched(%Polygon{} = polygon, sketch, random),
     do: filled([polygon.points], :evenodd, polygon, sketch, random)
@@ -181,6 +193,47 @@ defmodule GigSketch.Sketch do
 
     {stroked(strokes, circle, color, opacity, :none), random}
   end
+
+  # A rectangle with round corners, as ggsketch rounds its: each corner a quarter of an ellipse
+  # `share` of half the rectangle's width across and of half its height up, drawn through
+  # `@corner_points` places evenly round it, anticlockwise from its bottom right; a place where
+  # two corners meet, at a share of 1, is given once.
+  defp rounded(rectangle, share) do
+    {left, right} = Enum.min_max([rectangle.xmin, rectangle.xmax])
+    {bottom, top} = Enum.min_max([rectangle.ymin, rectangle.ymax])
+    {across, up} = {share * (right - left) / 2, share * (top - bottom) / 2}
+
+    [
+      {{right - across, bottom + up}, -90},
+      {{right - across, top - up}, 0},
+      {{left + across, top - up}, 90},
+      {{left + across, bottom + up}, 180}
+    ]
+    |> Enum.flat_map(fn {{centre_x, centre_y}, start} ->
+      Enum.map(0..(@corner_points - 1), fn step ->
+        angle = (start + step * 90 / (@corner_points - 1)) * :math.pi() / 180
+        {centre_x + across * :math.cos(angle), centre_y + up * :math.sin(angle)}
+      end)
+    end)
+    |> distinct()
+  end
+
+  # A ring's places, each given once where it follows the same place, within a millionth of a
+  # point, the last where it is the first.
+  defp distinct([first | _rest] = ring) do
+    kept =
+      Enum.reduce(ring, [], fn place, kept ->
+        if kept != [] and same?(place, hd(kept)), do: kept, else: [place | kept]
+      end)
+
+    case Enum.reverse(kept) do
+      [_only] = once -> once
+      places -> if same?(List.last(places), first), do: Enum.drop(places, -1), else: places
+    end
+  end
+
+  defp same?({x, y}, {other_x, other_y}),
+    do: abs(x - other_x) <= 1.0e-6 and abs(y - other_y) <= 1.0e-6
 
   # A closed shape of one or more rings: its fill, then each ring's outline strokes.
   defp filled(rings, rule, shape, sketch, random) do

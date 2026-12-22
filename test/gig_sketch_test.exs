@@ -262,7 +262,8 @@ defmodule GigSketchTest do
         fill_style: :cross_hatch,
         hachure_angle: 30,
         hachure_gap: 25.4,
-        fill_weight: 0.5
+        fill_weight: 0.5,
+        corner_radius: 0.25
       ]
 
       sketch = SketchGeom.sketch(options)
@@ -275,7 +276,8 @@ defmodule GigSketchTest do
                fill_style: :cross_hatch,
                hachure_angle: 30,
                hachure_gap: 72.0,
-               fill_weight: :checked
+               fill_weight: :checked,
+               corner_radius: 0.25
              }
 
       # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe 6: fill_weight 0.5 draws hachure
@@ -332,12 +334,53 @@ defmodule GigSketchTest do
             fill_weight: -0.5,
             hachure_angle: "45",
             hachure_gap: 0,
-            hachure_gap: :wide
+            hachure_gap: :wide,
+            corner_radius: -0.1,
+            corner_radius: 1.5,
+            corner_radius: "1"
           ] do
         named = ~r/#{inspect(option)} option: .*got: #{Regex.escape(inspect(value))}$/
 
         assert_raise NimbleOptions.ValidationError, named, fn ->
           GigSketch.geom_sketch_col(plot, [{option, value}])
+        end
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1): geom_sketch_col(), _bar(), _histogram(),
+    # _rect(), _tile() and _bin_2d() take corner_radius, 0 by default; its other layers ignore it.
+    test "a bar, a rectangle or a tile takes corner_radius:, 0 to 1, and no other mark does" do
+      bars = Plot.new(@groups, %{x: :x, y: :y})
+      boxes = Plot.new(%{"a" => [0.0], "b" => [1.0]}, %{xmin: :a, xmax: :b, ymin: :a, ymax: :b})
+      tiles = Plot.new(%{"x" => [1.0], "y" => [1.0]}, %{x: :x, y: :y})
+
+      for {plot, add} <- [
+            {bars, &GigSketch.geom_sketch_col/2},
+            {Plot.new(@groups, %{x: :x}), &GigSketch.geom_sketch_bar/2},
+            {Plot.new(%{"x" => [1.0, 2.0]}, %{x: :x}), &GigSketch.geom_sketch_histogram/2},
+            {boxes, &GigSketch.geom_sketch_rect/2},
+            {tiles, &GigSketch.geom_sketch_tile/2},
+            {tiles, &GigSketch.geom_sketch_bin_2d/2}
+          ],
+          share <- [0, 0.5, 1] do
+        assert %Plot{} = add.(plot, corner_radius: share)
+      end
+
+      for {sketched, default} <- [
+            {GigSketch.SketchBar, 0},
+            {GigSketch.SketchRect, 0},
+            {GigSketch.SketchTile, 0}
+          ] do
+        assert Keyword.fetch!(sketched.options(), :corner_radius)[:default] == default
+      end
+
+      for add <- [
+            &GigSketch.geom_sketch_polygon/2,
+            &GigSketch.geom_sketch_area/2,
+            &GigSketch.geom_sketch_line/2
+          ] do
+        assert_raise NimbleOptions.ValidationError, ~r/unknown options \[:corner_radius\]/, fn ->
+          add.(bars, corner_radius: 0.5)
         end
       end
     end
@@ -401,6 +444,20 @@ defmodule GigSketchTest do
   end
 
   describe "the legend" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the corner probes: a legend's keys stay
+    # square whatever the bars' corner_radius.
+    test "draws its keys square, however round the bars' corners" do
+      options =
+        NimbleOptions.validate!([corner_radius: 1, seed: 3], GigSketch.SketchBar.options())
+
+      geom = GigSketch.SketchBar.new(options)
+      key = %{fill: "#FF0000", color: "#000000", linewidth: 0.5, alpha: nil, linetype: {}}
+
+      assert [%Giggly.Drawing.Styled{style: style}] = GigSketch.SketchBar.draw_key(geom, key, nil)
+      assert style == %{geom.sketch | corner_radius: 0}
+      assert geom.sketch.corner_radius == 1
+    end
+
     test "draws its keys by hand, hatched as the bars are" do
       plot =
         %{"x" => ["a", "b"], "y" => [1.0, 2.0], "g" => ["p", "q"]}
