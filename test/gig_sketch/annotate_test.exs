@@ -132,7 +132,7 @@ defmodule GigSketch.AnnotateTest do
     end
 
     test "one stroke unless given, its looks and hand as given, colour spelt either way" do
-      given = [x: 1, xend: 2, y: 3, linewidth: 1.2, roughness: 0, bowing: 0, seed: 5]
+      given = [x: 1, xend: 2, y: 3, linewidth: 1.2, roughness: 0.5, bowing: 2, seed: 5]
 
       for {spelling, colour} <- [color: "red", colour: "blue"] do
         underlined = GigSketch.annotate_sketch_underline(plot(), [{spelling, colour} | given])
@@ -149,8 +149,8 @@ defmodule GigSketch.AnnotateTest do
                      xend: 2,
                      y: 3,
                      linewidth: 1.2,
-                     roughness: 0,
-                     bowing: 0,
+                     roughness: 0.5,
+                     bowing: 2,
                      yend: 3
                    ] ++ [{spelling, colour}]
                  )
@@ -187,6 +187,17 @@ defmodule GigSketch.AnnotateTest do
 
       assert missing.message ==
                "GigSketch.annotate_sketch_underline/2 needs xend:, where each underline ends"
+
+      # With no height, no end is put, so the segments' own need is what refuses it.
+      unplaced =
+        assert_raise ArgumentError, fn ->
+          GigSketch.annotate_sketch_underline(plot(), x: 1, xend: 3)
+        end
+
+      assert String.starts_with?(
+               unplaced.message,
+               "GigSketch.annotate_sketch_underline/2 needs :y"
+             )
     end
   end
 end

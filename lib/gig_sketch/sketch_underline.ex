@@ -68,9 +68,7 @@ defmodule GigSketch.SketchUnderline do
     others =
       others
       |> put_colour()
-      |> Keyword.put_new(:linewidth, 0.7)
-      |> Keyword.put_new(:roughness, 1.6)
-      |> Keyword.put_new(:bowing, 0.4)
+      |> put_defaults([:linewidth, :roughness, :bowing])
       |> put_ends()
 
     Enum.reduce(1..own[:strokes], plot, fn stroke, annotated ->
@@ -93,6 +91,13 @@ defmodule GigSketch.SketchUnderline do
     if Keyword.has_key?(options, :colour) or Keyword.has_key?(options, :color),
       do: options,
       else: Keyword.put(options, :colour, @grey15)
+  end
+
+  # The schema's default of each of `keys` not given, so the defaults the docs show are those drawn.
+  defp put_defaults(options, keys) do
+    Enum.reduce(keys, options, fn key, given ->
+      Keyword.put_new(given, key, Keyword.fetch!(options()[key], :default))
+    end)
   end
 
   # Each underline's end at its own height, where a height is given.
