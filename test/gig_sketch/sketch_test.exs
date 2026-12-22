@@ -546,36 +546,110 @@ defmodule GigSketch.SketchTest do
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" scribble probes: each
-    # level line 0.1 in apart is turned by a standard deviation of 0.41 degrees and its middle
-    # shifted by 1.05 pt, the same at a roughness of 0 or 1, 1.2 times that at 2 and twice at 4.
-    # Moved by `@scribble_shift`, `@scribble_turn` and the roughness's weight.
+    # level or upright line 0.1 in apart is turned by a standard deviation of 0.41 to 0.47 degrees
+    # and its middle shifted by 1.05 to 1.31 pt, the same at a roughness of 0 or 1, 1.2 times that
+    # at 2 and twice at 4. Moved by `@scribble_shift`, `@scribble_turn` and the roughness's weight.
     test "shifts and turns each scribble line as ggsketch's, more at a rougher sketch" do
-      levels = [@corners] |> Hachure.lines(7.2, 0) |> Enum.map(fn {{_x, y}, _to} -> y end)
+      for angle <- [0, 45, 90] do
+        stray = fn roughness, seed ->
+          sketch = %{
+            @scribble
+            | hachure_gap: 7.2,
+              hachure_angle: angle,
+              roughness: roughness,
+              seed: seed
+          }
 
-      stray = fn roughness ->
-        lines =
-          for seed <- 1..5,
-              sketch = %{@scribble | hachure_gap: 7.2, roughness: roughness, seed: seed},
-              [stroke] = fill(Sketch.restyle(sketch, [@square], @size)),
-              {[{from_x, from_y}, {to_x, to_y}], level} <-
-                Enum.zip(Enum.chunk_every(turns(stroke.points), 2), levels) do
-            {:math.atan((to_y - from_y) / (to_x - from_x)) * 180 / :math.pi(),
-             (from_y + to_y) / 2 - level}
+          [stroke] = fill(Sketch.restyle(sketch, [@square], @size))
+
+          Enum.zip_with(
+            Enum.chunk_every(turns(stroke.points), 2),
+            Hachure.lines([@corners], 7.2, angle),
+            fn [from, to], hachure -> strayed({from, to}, hachure) end
+          )
+        end
+
+        lines = Enum.flat_map(1..5, fn seed -> stray.(1, seed) end)
+        assert_in_delta spread(Enum.map(lines, fn {turn, _shift} -> turn end)), 0.5, 0.1
+        assert_in_delta spread(Enum.map(lines, fn {_turn, shift} -> shift end)), 1.3, 0.2
+
+        for seed <- 1..3 do
+          steady = stray.(1, seed)
+          assert stray.(0, seed) == steady
+
+          for {roughness, growth} <- [{2, 1.2}, {4, 2.0}],
+              {{turn, shift}, {rough_turn, rough_shift}} <-
+                Enum.zip(steady, stray.(roughness, seed)),
+              abs(turn) > 1.0e-6 and abs(rough_turn) > 1.0e-6 do
+            assert_in_delta rough_turn / turn, growth, 1.0e-6
+
+            assert_in_delta rough_shift / cos(rough_turn) / (shift / cos(turn)), growth, 1.0e-6
           end
-
-        {lines |> Enum.map(fn {turn, _shift} -> turn end) |> spread(),
-         lines |> Enum.map(fn {_turn, shift} -> shift end) |> spread()}
+        end
       end
+    end
 
-      {turn, shift} = stray.(1)
-      assert_in_delta turn, 0.5, 0.1
-      assert_in_delta shift, 1.3, 0.2
-      assert stray.(0) == stray.(1)
+    test "turns a scribble line on the run of the shape its middle lies on, as long as the line" do
+      lopsided = [
+        {0.0, 0.0},
+        {300.0, 0.0},
+        {300.0, 200.0},
+        {20.0, 200.0},
+        {20.0, 60.0},
+        {10.0, 60.0},
+        {10.0, 200.0},
+        {0.0, 200.0}
+      ]
 
-      for {roughness, growth} <- [{2, 1.2}, {4, 2.0}] do
-        {rough_turn, rough_shift} = stray.(roughness)
-        assert_in_delta rough_turn / turn, growth, 0.15 * growth
-        assert_in_delta rough_shift / shift, growth, 0.15 * growth
+      hachures = Hachure.lines([lopsided], 10.0, 0)
+      shape = %Polygon{points: lopsided, fill: "#FF0000"}
+
+      for seed <- 1..3 do
+        lines =
+          %{@scribble | hachure_gap: 10.0, seed: seed}
+          |> Sketch.restyle([shape], @size)
+          |> fill()
+          |> Enum.flat_map(fn stroke -> Enum.chunk_every(turns(stroke.points), 2) end)
+
+        narrow = fn line -> Enum.all?(line, fn {x, _y} -> x <= 10.0 end) end
+
+        assert Enum.count(lines, narrow) ==
+                 Enum.count(hachures, fn {_from, {x, _y}} -> x <= 10.0 end)
+
+        for [{_from_x, from_y}, {_to_x, to_y}] <- lines,
+            (from_y + to_y) / 2 > 70 and (from_y + to_y) / 2 < 190 do
+          assert from_y != to_y
+        end
+      end
+    end
+
+    test "draws a short scribble line's ends back by a quarter of it at most" do
+      thin = %{@square | xmax: 236.0}
+
+      ends =
+        for seed <- 1..10,
+            [stroke] = fill(Sketch.restyle(%{@scribble | seed: seed}, [thin], @size)),
+            [{from_x, _from_y}, {to_x, _to_y}] <- Enum.chunk_every(turns(stroke.points), 2),
+            x <- [from_x, to_x] do
+          min(x - 216, 236 - x)
+        end
+
+      assert Enum.all?(ends, fn back -> back >= -1.0e-9 and back <= 5 + 1.0e-9 end)
+      assert Enum.max(ends) > 4.5
+    end
+
+    test "draws as few points as keep a scribble's 0.1 in apart" do
+      for gap <- [5.0, 28.8], angle <- [0, 45] do
+        sketch = %{@scribble | hachure_gap: gap, hachure_angle: angle}
+        [stroke] = fill(Sketch.restyle(sketch, [@square], @size))
+
+        expected =
+          stroke.points
+          |> turns()
+          |> Enum.chunk_every(2, 1, :discard)
+          |> Enum.sum_by(fn [from, to] -> ceil(distance(from, to) / 7.2) end)
+
+        assert length(stroke.points) == expected + 1
       end
     end
 
@@ -904,6 +978,32 @@ defmodule GigSketch.SketchTest do
 
     [hd(points)] ++ middle ++ [List.last(points)]
   end
+
+  # How far a drawn line strays from its hachure line: its turn in degrees, either way, and the
+  # hachure line's middle's distance from it, either side, whichever way it is drawn.
+  defp strayed({from, to}, {{start_x, start_y} = start, {finish_x, finish_y} = finish}) do
+    {{from_x, from_y}, {to_x, to_y}} =
+      if (elem(to, 0) - elem(from, 0)) * (finish_x - start_x) +
+           (elem(to, 1) - elem(from, 1)) * (finish_y - start_y) >= 0,
+         do: {from, to},
+         else: {to, from}
+
+    {middle_x, middle_y} = toward(start, finish, distance(start, finish) / 2)
+
+    turn =
+      :math.atan2(
+        (finish_x - start_x) * (to_y - from_y) - (finish_y - start_y) * (to_x - from_x),
+        (finish_x - start_x) * (to_x - from_x) + (finish_y - start_y) * (to_y - from_y)
+      ) * 180 / :math.pi()
+
+    shift =
+      ((to_x - from_x) * (from_y - middle_y) - (to_y - from_y) * (from_x - middle_x)) /
+        distance({from_x, from_y}, {to_x, to_y})
+
+    {turn, shift}
+  end
+
+  defp cos(degrees), do: :math.cos(degrees * :math.pi() / 180)
 
   # A stroke's angle in degrees, from its first point to its last.
   defp slope(points) do

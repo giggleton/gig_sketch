@@ -72,8 +72,9 @@ defmodule GigSketch.Sketch do
   # past the outline by a standard deviation of 0.12 to 0.17 of the gap, as a uniform share of half
   # the gap does.
   @scribble_trim 0.5
-  # The least share of a scribble line that its turned run must keep, or the line is kept as it was.
-  @scribble_least 0.9
+  # How much longer or shorter than a scribble line its turned run may be, as a share of the line,
+  # or the line is kept as it was.
+  @scribble_change 0.1
   # The points' spacing along a pencil shade's or a scribble's stroke, as ggsketch's.
   @freehand_step 7.2
 
@@ -436,8 +437,9 @@ defmodule GigSketch.Sketch do
   # One scribble line: shifted across itself by a normal amount, `@scribble_shift` points its
   # standard deviation, and turned about its middle by one, `@scribble_turn` degrees, each times
   # (14 + roughness²) / 15 but never less, and cut to the run of the shape through the shifted
-  # middle, or kept as it was where the line so moved misses the shape or keeps less than
-  # `@scribble_least` of its length, as a line along an edge does, turned across it; then each
+  # middle, or kept as it was where the line so moved misses the shape or its run there is longer
+  # or shorter than it by more than `@scribble_change` of it, as a line along an edge is, turned
+  # across it, or one along a notch's floor, shifted out of the notch; then each
   # end drawn back by a uniform share of `@scribble_trim` of the gap, a quarter of the line at
   # most, so the ends stray as ggsketch's do past the outline, and the joins between them slant.
   defp scribbled({{from_x, from_y} = from, {to_x, to_y} = to}, gap, {rings, rule}, sketch, random) do
@@ -463,7 +465,7 @@ defmodule GigSketch.Sketch do
       end)
       |> Enum.take(1)
       |> Enum.filter(fn {start, finish} ->
-        distance(start, finish) >= @scribble_least * length
+        abs(distance(start, finish) - length) <= @scribble_change * length
       end)
 
     {start, finish} =
