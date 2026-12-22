@@ -14,9 +14,9 @@ defmodule GigSketch.AnnotateTest do
     |> IO.iodata_to_binary()
   end
 
-  # ggsketch 2.0.0's `annotate_sketch()` takes "point", "line", "path", "segment", "rect" and
-  # "polygon" (and "circle" and "ellipse", which wait for their geoms), each its geom_sketch_*
-  # layer of the values given, `inherit.aes = FALSE`, `show.legend = FALSE`.
+  # ggsketch 2.0.0's `annotate_sketch()` takes "point", "line", "path", "segment", "rect",
+  # "polygon", "circle" and "ellipse", each its geom_sketch_* layer of the values given,
+  # `inherit.aes = FALSE`, `show.legend = FALSE`.
   describe "annotate_sketch/3" do
     test "each name is Giggly's annotation drawn by its sketched geom, naming the function" do
       for {name, module, options} <- [
@@ -26,7 +26,9 @@ defmodule GigSketch.AnnotateTest do
             {:segment, GigSketch.SketchSegment, [x: 1, y: 2, xend: 3, yend: 4, n_passes: 1]},
             {:rect, GigSketch.SketchRect,
              [xmin: 1, xmax: 2, ymin: 3, ymax: 4, fill_style: :dots, fill: ["gold"]]},
-            {:polygon, GigSketch.SketchPolygon, [x: [1, 2, 3], y: [2, 4, 2], alpha: 0.5]}
+            {:polygon, GigSketch.SketchPolygon, [x: [1, 2, 3], y: [2, 4, 2], alpha: 0.5]},
+            {:circle, GigSketch.SketchCircle, [x: [1, 3], y: 2, r: [0.5, 1], fill: "gold"]},
+            {:ellipse, GigSketch.SketchEllipse, [x: 2, y: 3, a: 1, b: 0.5, hachure_angle: 30]}
           ] do
         annotated = GigSketch.annotate_sketch(plot(), name, options)
 
@@ -66,12 +68,12 @@ defmodule GigSketch.AnnotateTest do
     test "a name it does not draw with is refused, naming those it does" do
       error =
         assert_raise ArgumentError, fn ->
-          GigSketch.annotate_sketch(plot(), :circle, x: 1, y: 1)
+          GigSketch.annotate_sketch(plot(), :text, x: 1, y: 1)
         end
 
       assert error.message ==
                "GigSketch.annotate_sketch/3 draws with :point, :line, :path, :segment, :rect, " <>
-                 ":polygon, got: :circle"
+                 ":polygon, :circle, :ellipse, got: :text"
     end
 
     test "its refusals name it" do

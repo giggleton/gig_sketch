@@ -124,6 +124,44 @@ defmodule GigSketch.RoughTest do
     end
   end
 
+  describe "loop/4" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe1.R, golden.R and probe3.R: at
+    # roughness 0 a circle's or an ellipse's loop lies on it, its vertices as many as half a
+    # circle of its root-mean-square radius holds 0.1 in apart, at least 10 and at most 200, and
+    # it ends on its second vertex. Moved by the spacing, the limits or the radius counted from.
+    test "at roughness 0 lies on the ellipse, as many vertices as ggsketch's, ending on its second" do
+      settings = %{roughness: 0, bowing: 1, passes: 2}
+
+      for {radii, count} <- [
+            {{144.0, 144.0}, 63},
+            {{187.261, 70.081}, 62},
+            {{3.0, 2.0}, 10},
+            {{5000.0, 5000.0}, 200}
+          ] do
+        {strokes, _random} = Rough.loop({10.0, 20.0}, radii, settings, Rough.random(1, :loop))
+        {radius_x, radius_y} = radii
+
+        assert length(strokes) == 2
+
+        for [_first, second | _rest] = stroke <- strokes do
+          assert {radii, length(stroke)} == {radii, count + 1}
+          assert List.last(stroke) == second
+
+          assert Enum.all?(stroke, fn {x, y} ->
+                   abs(((x - 10) / radius_x) ** 2 + ((y - 20) / radius_y) ** 2 - 1) < 1.0e-9
+                 end)
+        end
+      end
+    end
+
+    # Golden: ggsketch 2.0.0, probe1.R's circles 4 in across: at roughness 1 a loop's vertices
+    # stray a median of 1.99 pt from their median distance from the middle, at roughness 2 3.87 pt.
+    test "strays from its radius as far as ggsketch's loops" do
+      assert_in_delta loop_spread(1), 1.99, 1.99 * 0.15
+      assert_in_delta loop_spread(2), 3.87, 3.87 * 0.15
+    end
+  end
+
   describe "sample/2" do
     test "starts and ends on the first and last vertices, with the points asked for" do
       points = Rough.sample([{0, 0}, {10, 5}, {20, -5}, {30, 0}], 12)
@@ -189,6 +227,22 @@ defmodule GigSketch.RoughTest do
       assert_snapshot("rough_ellipse", strokes(drawn))
     end
 
+    test "round loops, wide, round, and too small or large for more than the fewest or most" do
+      drawn =
+        Enum.map_reduce(
+          [
+            {{10.0, 20.0}, {28.0, 14.0}},
+            {{50.0, 50.0}, {100.0, 60.0}},
+            {{5.0, 5.0}, {2.0, 2.0}},
+            {{0.0, 0.0}, {5000.0, 4000.0}}
+          ],
+          Rough.random(7, :snapshot),
+          fn {centre, radii}, random -> Rough.loop(centre, radii, @settings, random) end
+        )
+
+      assert_snapshot("rough_loop", strokes(drawn))
+    end
+
     test "along splines, through repeated vertices and round a bend" do
       assert_snapshot("rough_sample", [
         Rough.sample([{0, 0}, {0, 0}, {10, 5}, {30, -5}, {30, -5}], 9),
@@ -230,6 +284,18 @@ defmodule GigSketch.RoughTest do
     {strokes, _random} =
       Enum.flat_map_reduce(1..400, Rough.random(1, :spread), fn _point, random ->
         Rough.ellipse({0.0, 0.0}, {radius, radius}, @settings, random)
+      end)
+
+    radii = strokes |> Enum.concat() |> Enum.map(fn {x, y} -> :math.sqrt(x * x + y * y) end)
+    middle = median(radii)
+    radii |> Enum.map(fn distance -> abs(distance - middle) end) |> median()
+  end
+
+  # The median over many loops 4 in across of their vertices' distance from their median radius.
+  defp loop_spread(roughness) do
+    {strokes, _random} =
+      Enum.flat_map_reduce(1..400, Rough.random(1, :spread), fn _loop, random ->
+        Rough.loop({0.0, 0.0}, {144.0, 144.0}, %{@settings | roughness: roughness}, random)
       end)
 
     radii = strokes |> Enum.concat() |> Enum.map(fn {x, y} -> :math.sqrt(x * x + y * y) end)

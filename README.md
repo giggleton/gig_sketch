@@ -34,10 +34,12 @@ The layers, each named for the Giggly function whose marks it draws:
 - reference lines: `geom_sketch_abline/3`, `geom_sketch_hline/3` and `geom_sketch_vline/3`;
 - points and dots, as loops: `geom_sketch_point/3`, `geom_sketch_jitter/3`,
   `geom_sketch_count/3`, `geom_sketch_qq/3` and `geom_sketch_dotplot/3`;
+- circles and ellipses: `geom_sketch_circle/3` and `geom_sketch_ellipse/3`, each radius in its
+  axis's units;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
-- annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles and polygons placed
-  by values given in the call, each look one value or one per annotation, and
+- annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
+  circles and ellipses placed by values given in the call, each look one value or one per annotation, and
   `annotate_sketch_underline/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
@@ -68,11 +70,13 @@ Where it differs:
   of the fill's alpha; ggsketch's take no alpha.
 - Every shape's fill is spaced by the rule ggsketch uses for rectangles, 15% of its smaller side
   between 0.04 and 0.4 inches, so a wide area's lines lie further apart, and its stipple's dots
-  are fewer and bigger, than ggsketch's.
+  are fewer and bigger, than ggsketch's. ggsketch spaces a circle's or an ellipse's by 7% of its
+  smaller diameter, unbounded.
+- A circle or an ellipse takes no `bowing:`; ggsketch's takes it and draws its loops unbowed.
 - `corner_radius:` outside 0 to 1 is refused; ggsketch takes it as the nearer end.
 - An annotation titles no axis; ggsketch's, built from its layer functions, titles an axis the
   plot's mapping leaves untitled. `annotate_sketch_underline/2` refuses `strokes: 0`, where
   ggsketch draws one stroke.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
-  ggsketch's layers of its own (pies, radar charts, circles, arrows, callouts and the rest).
+  ggsketch's layers of its own (pies, radar charts, arrows, callouts and the rest).

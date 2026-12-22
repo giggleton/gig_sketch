@@ -3,7 +3,7 @@ defmodule GigSketch.SketchTest do
 
   alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
   alias Giggly.Plot
-  alias GigSketch.{Hachure, Sketch}
+  alias GigSketch.{Hachure, Oval, Sketch}
 
   @size {720.0, 576.0}
   # ggsketch's probes' 4 in square, in points from the panel's corner.
@@ -1142,6 +1142,28 @@ defmodule GigSketch.SketchTest do
         Enum.flat_map(Sketch.restyle(%Sketch{}, [circle], @size), fn line -> line.points end)
 
       assert Enum.all?(points, fn point -> abs(distance(point, {100.0, 50.0}) - 20.0) < 5.0 end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe1.R: a circle's or an ellipse's solid
+    # fill is its first loop, under its passes' loops in its outline colour. Its hachure lies
+    # inside it, and with no colour it has no outline, as every sketched shape's.
+    test "draws an oval as its passes' loops over its fill, hatched inside it or solid" do
+      oval = %Oval{x: 300.0, y: 200.0, radius_x: 150.0, radius_y: 60.0, fill: "#FF0000"}
+      inside? = fn {x, y} -> ((x - 300) / 150) ** 2 + ((y - 200) / 60) ** 2 < 1.001 end
+
+      drawn = Sketch.restyle(%Sketch{roughness: 0, bowing: 0}, [oval], @size)
+      {hachure, loops} = Enum.split_while(drawn, fn line -> line.color == "#FF0000" end)
+
+      assert hachure != []
+      assert Enum.all?(hachure, fn line -> Enum.all?(line.points, inside?) end)
+      assert [%Line{color: "#000000"}, %Line{color: "#000000"}] = loops
+
+      assert [%Polygon{fill: "#FF0000", color: :none} = fill, first, _second] =
+               Sketch.restyle(%Sketch{fill_style: :solid}, [oval], @size)
+
+      assert fill.points == first.points
+
+      assert Sketch.restyle(%Sketch{}, [%{oval | fill: :none, color: :none}], @size) == []
     end
 
     test "draws the same every time from the same seed, and otherwise from another" do

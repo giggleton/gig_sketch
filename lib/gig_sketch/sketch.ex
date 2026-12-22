@@ -29,7 +29,11 @@ defmodule GigSketch.Sketch do
   #     ggsketch rounds its, each corner a quarter of an ellipse that share of half its width
   #     across and of half its height up, so its outline and every fill follow the rounding;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
-  #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
+  #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points;
+  #   * an oval (`GigSketch.Oval`), a sketched circle's or ellipse's mark, is `passes` loops
+  #     (`GigSketch.Rough.loop/4`) in its outline colour round its fill, drawn as a polygon's is
+  #     inside the ellipse through `@oval_places` places round it, as ggsketch fills its ellipses,
+  #     the `:solid` one inside the first loop.
   #
   # `hachure_gap` is the hachure's gap in points, or `:auto`, ggsketch's rectangles' default, 15%
   # of the shape's smaller side between 0.04 and 0.4 inches, which gig_sketch takes for every
@@ -39,7 +43,7 @@ defmodule GigSketch.Sketch do
   # all wobble alike).
 
   alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
-  alias GigSketch.{Hachure, Rough}
+  alias GigSketch.{Hachure, Oval, Rough}
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
@@ -90,6 +94,8 @@ defmodule GigSketch.Sketch do
   # How many places each of a rounded rectangle's corners is drawn through, as ggsketch's, one
   # every 18°.
   @corner_points 6
+  # How many places round an oval its fill is drawn inside, as ggsketch's.
+  @oval_places 64
   @wash_count 6
   @wash_largest 1.05
   @wash_smallest 0.72
@@ -136,7 +142,7 @@ defmodule GigSketch.Sketch do
         }
 
   @doc false
-  @spec restyle(t(), [Giggly.Drawing.t()], {float(), float()}) :: [Giggly.Drawing.t()]
+  @spec restyle(t(), [Giggly.Drawing.t() | Oval.t()], {float(), float()}) :: [Giggly.Drawing.t()]
   def restyle(%__MODULE__{} = sketch, shapes, size) when is_list(shapes) do
     {drawn, _random} =
       Enum.flat_map_reduce(shapes, Rough.random(sketch.seed, {shapes, size}), fn shape, random ->
@@ -180,6 +186,21 @@ defmodule GigSketch.Sketch do
         else: {circle.color, circle.color_opacity}
 
     {stroked(strokes, circle, color, opacity, :none), random}
+  end
+
+  defp sketched(%Oval{} = oval, sketch, random) do
+    centre = {oval.x, oval.y}
+    radii = {oval.radius_x, oval.radius_y}
+    {strokes, random} = Rough.loop(centre, radii, settings(sketch), random)
+    painted([ellipse(centre, radii)], :evenodd, [strokes], oval, sketch, random)
+  end
+
+  # `@oval_places` places evenly round an ellipse, from its right anticlockwise.
+  defp ellipse({centre_x, centre_y}, {radius_x, radius_y}) do
+    Enum.map(0..(@oval_places - 1), fn step ->
+      angle = 2 * :math.pi() * step / @oval_places
+      {centre_x + radius_x * :math.cos(angle), centre_y + radius_y * :math.sin(angle)}
+    end)
   end
 
   # A rectangle's corners in order from its `xmin` and `ymin`, each rounded as ggsketch rounds
@@ -231,6 +252,11 @@ defmodule GigSketch.Sketch do
         Rough.ring(ring, settings(sketch), random)
       end)
 
+    painted(rings, rule, outlines, shape, sketch, random)
+  end
+
+  # A closed shape's fill inside its rings, then `outlines`, each ring's strokes.
+  defp painted(rings, rule, outlines, shape, sketch, random) do
     {fill, random} = fill(rings, rule, outlines, shape, sketch, random)
 
     {fill ++ stroked(Enum.concat(outlines), shape, shape.color, shape.color_opacity, :none),

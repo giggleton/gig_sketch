@@ -26,6 +26,14 @@ defmodule GigSketch.Rough do
   # ggsketch's points' spread is; the stroke starts at a random angle and turns a full circle and
   # up to a fifth of one more, so it overruns its start, Wood's tail.
   #
+  # An oval's loop, a sketched circle's or ellipse's outline, is drawn as ggsketch 2.0.0's drawings
+  # of them show it: each pass a polyline, straight between its vertices, as many as half a circle
+  # of the ellipse's root-mean-square radius holds `@loop_spacing` points apart, between
+  # `@fewest_loop_vertices` and `@most_loop_vertices`, evenly spaced from one step past its right,
+  # a later pass's half a step on, each turned by up to half a step either way, even at a roughness
+  # of 0, then moved within a disc of `@loop_reach` points per `roughness`, uniformly in direction
+  # and distance; it ends on its second vertex, so its last side crosses back over its first.
+  #
   # The randomness is `:rand`'s state passed in and handed back, never the process's, so the same
   # state draws the same strokes; `random/2` seeds one from a seed and any term the drawing mixes
   # in, by `:erlang.phash2/1`, which is the same on every machine and release.
@@ -60,6 +68,12 @@ defmodule GigSketch.Rough do
   @fewest_vertices 8
   @samples_per_span 3
   @overrun 0.2
+  # An oval's loop: its vertices' spacing, in points, the fewest and most it takes, and their reach
+  # in points per roughness, as ggsketch's drawings show them.
+  @loop_spacing 7.2
+  @fewest_loop_vertices 10
+  @most_loop_vertices 200
+  @loop_reach 7.2
 
   @doc false
   @spec random(integer(), term()) :: :rand.state()
@@ -187,6 +201,46 @@ defmodule GigSketch.Rough do
       end)
 
     {spline(vertices, (count - 1) * @samples_per_span + 1), random}
+  end
+
+  @doc false
+  @spec loop(point(), {number(), number()}, settings(), :rand.state()) ::
+          {[stroke()], :rand.state()}
+  def loop(centre, {radius_x, radius_y} = radii, %{passes: passes} = settings, random)
+      when radius_x >= 0 and radius_y >= 0 and is_integer(passes) and passes > 0 do
+    root_mean_square = :math.sqrt((radius_x * radius_x + radius_y * radius_y) / 2)
+
+    count =
+      (:math.pi() * root_mean_square / @loop_spacing)
+      |> ceil()
+      |> max(@fewest_loop_vertices)
+      |> min(@most_loop_vertices)
+
+    reach = @loop_reach * settings.roughness
+
+    Enum.map_reduce(0..(passes - 1)//1, random, fn pass, random ->
+      loop_stroke(centre, radii, {count, min(pass, 1) / 2}, reach, random)
+    end)
+  end
+
+  # One pass's polyline: `count` vertices from one step past the right, `shift` of a step on,
+  # each turned and moved, then the second again.
+  defp loop_stroke({centre_x, centre_y}, {radius_x, radius_y}, {count, shift}, reach, random) do
+    step = 2 * :math.pi() / count
+
+    {[_first, second | _rest] = vertices, random} =
+      Enum.map_reduce(1..count, random, fn index, random ->
+        {turn, random} = symmetric(step / 2, random)
+        {direction, random} = uniform(random)
+        {distance, random} = uniform(random)
+        angle = (index + shift) * step + turn
+        moved = 2 * :math.pi() * direction
+
+        {{centre_x + radius_x * :math.cos(angle) + reach * distance * :math.cos(moved),
+          centre_y + radius_y * :math.sin(angle) + reach * distance * :math.sin(moved)}, random}
+      end)
+
+    {Enum.concat(vertices, [second]), random}
   end
 
   # Ramanujan's approximation of an ellipse's circumference, enough to choose a vertex count.

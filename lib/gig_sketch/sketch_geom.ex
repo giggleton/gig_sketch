@@ -151,13 +151,20 @@ defmodule GigSketch.SketchGeom do
     end
   end
 
-  # The options a sketched geom takes: its delegate's, then the sketch's, its fill's where its
-  # marks are filled; a point's loops do not bow, so it takes no `bowing:`. `defaults` gives the
-  # geom's own roughness, and its bowing and fill style where they are not ggsketch's usual 1 and
-  # `:hachure`, as ggsketch's layers each take their own; `rounded` adds `corner_radius:`.
+  # The options a sketched geom takes: its delegate's, then the hand's (`hand_options/3`).
   @doc false
   @spec options(module(), kind(), keyword(), boolean()) :: keyword()
-  def options(delegate, kind, defaults, rounded) do
+  def options(delegate, kind, defaults, rounded),
+    do: delegate.options() ++ hand_options(kind, defaults, rounded)
+
+  # The options of the hand: the sketch's, its fill's where its marks are filled; a point's loops
+  # do not bow, so it takes no `bowing:`, nor does an oval's (`GigSketch.SketchOval`), filled
+  # loops. `defaults` gives the geom's own roughness, and its bowing and fill style where they are
+  # not ggsketch's usual 1 and `:hachure`, as ggsketch's layers each take their own; `rounded`
+  # adds `corner_radius:`.
+  @doc false
+  @spec hand_options(kind() | :oval, keyword(), boolean()) :: keyword()
+  def hand_options(kind, defaults, rounded) do
     sketch = [
       roughness: [
         type: {:custom, __MODULE__, :validate_non_negative, []},
@@ -238,10 +245,11 @@ defmodule GigSketch.SketchGeom do
     ]
 
     case {kind, rounded} do
-      {:filled, true} -> delegate.options() ++ sketch ++ fill ++ corners
-      {:filled, false} -> delegate.options() ++ sketch ++ fill
-      {:stroked, false} -> delegate.options() ++ sketch
-      {:point, false} -> delegate.options() ++ Keyword.delete(sketch, :bowing)
+      {:filled, true} -> sketch ++ fill ++ corners
+      {:filled, false} -> sketch ++ fill
+      {:stroked, false} -> sketch
+      {:point, false} -> Keyword.delete(sketch, :bowing)
+      {:oval, false} -> Keyword.delete(sketch, :bowing) ++ fill
     end
   end
 

@@ -10,10 +10,12 @@ defmodule GigSketch do
   (`geom_sketch_sf/3`), lines (`geom_sketch_line/3`, `geom_sketch_step/3`,
   `geom_sketch_segment/3`, `geom_sketch_curve/3`, `geom_sketch_contour/3`), reference lines
   (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points and dots as loops
-  (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`) and summaries (`geom_sketch_boxplot/3`,
+  (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`), circles and
+  ellipses (`geom_sketch_circle/3`, `geom_sketch_ellipse/3`) and summaries (`geom_sketch_boxplot/3`,
   `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and `annotate_sketch/3` and
   `annotate_sketch_underline/2` draw annotations by hand. Each adds a layer to a `Giggly.Plot`, through
-  `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand, so it
+  `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand (a
+  circle or an ellipse, which Giggly draws none of, by hand alone), so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
   `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
   its own layers'. `theme_sketch/2` draws everything but the marks on cream paper, its frame by
@@ -181,6 +183,64 @@ defmodule GigSketch do
       when is_map(mapping) and is_list(options) do
     components = {:identity, GigSketch.SketchPath}
     layer(plot, mapping, options, components, "GigSketch.geom_sketch_path/3")
+  end
+
+  @doc """
+  Adds a layer of circles drawn by hand, each its `r` from its `x` and `y` along each axis, in
+  each axis's units, so a circle on axes of different scales is drawn as an ellipse; the axes
+  cover each circle whole.
+
+  It needs `:x`, `:y` and `:r`, and takes the hand's options but `bowing:`, since its loops do not
+  bow, and the fill's, beside Giggly's options for the marks. A circle is drawn as an outline of
+  loops, black and 0.5 mm wide unless given, and filled only where `fill:` gives it a fill, by
+  `fill_style:`; the outlines of a layer are as wide, and drawn in the same line type, as its
+  first circle's.
+
+      iex> frame =
+      ...>   %{"x" => [2, 5], "y" => [3, 4], "r" => [1, 0.5]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, r: :r})
+      ...>   |> GigSketch.geom_sketch_circle()
+      ...>   |> Giggly.layer_data()
+      iex> Giggly.DataFrame.pull(frame, :xmax)
+      [3.0, 5.5]
+  """
+  @spec geom_sketch_circle(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_circle(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_circle(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_circle(plot, %{}, options)
+
+  def geom_sketch_circle(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchCircle}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_circle/3")
+  end
+
+  @doc """
+  Adds a layer of ellipses drawn by hand, each its `a` from its `x` along x and its `b` from its
+  `y` along y, in each axis's units; the axes cover each ellipse whole.
+
+  It needs `:x`, `:y`, `:a` and `:b`, and takes what `geom_sketch_circle/3` takes, drawing each
+  ellipse as it draws a circle.
+
+      iex> frame =
+      ...>   %{"x" => [2], "y" => [3], "a" => [1.5], "b" => [0.5]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, a: :a, b: :b})
+      ...>   |> GigSketch.geom_sketch_ellipse()
+      ...>   |> Giggly.layer_data()
+      iex> {Giggly.DataFrame.pull(frame, :xmin), Giggly.DataFrame.pull(frame, :ymin)}
+      {[0.5], [2.5]}
+  """
+  @spec geom_sketch_ellipse(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_ellipse(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_ellipse(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_ellipse(plot, %{}, options)
+
+  def geom_sketch_ellipse(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchEllipse}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_ellipse/3")
   end
 
   @doc """
@@ -977,18 +1037,21 @@ defmodule GigSketch do
     path: GigSketch.SketchPath,
     segment: GigSketch.SketchSegment,
     rect: GigSketch.SketchRect,
-    polygon: GigSketch.SketchPolygon
+    polygon: GigSketch.SketchPolygon,
+    circle: GigSketch.SketchCircle,
+    ellipse: GigSketch.SketchEllipse
   ]
 
   @doc """
   Adds an annotation drawn by hand: marks placed by values given here rather than by the plot's
   data, as `Giggly.Plot.annotate/3` places them, drawn by the sketched geom `geom` names:
-  `:point`, `:line`, `:path`, `:segment`, `:rect` or `:polygon`, each drawn as its
-  `geom_sketch_*` function draws it.
+  `:point`, `:line`, `:path`, `:segment`, `:rect`, `:polygon`, `:circle` or `:ellipse`, each
+  drawn as its `geom_sketch_*` function draws it.
 
-  Its positions, the `x` and `y` of points, lines, paths and polygons, a segment's `xend` and
-  `yend` too, a rectangle's `xmin`, `xmax`, `ymin` and `ymax`, are each one value or a list, one
-  per annotation, and so is each look (`colour:`, `fill:`, `alpha:`, `linewidth:` and the rest);
+  Its positions, the `x` and `y` of points, lines, paths, polygons, circles and ellipses, a
+  segment's `xend` and `yend` too, a rectangle's `xmin`, `xmax`, `ymin` and `ymax`, are each one
+  value or a list, one per annotation, and so are a circle's radius `r`, an ellipse's radii `a`
+  and `b`, and each look (`colour:`, `fill:`, `alpha:`, `linewidth:` and the rest);
   the hand's and the fill's options take one value. It takes nothing from the plot's mapping and
   is drawn in no legend.
 
