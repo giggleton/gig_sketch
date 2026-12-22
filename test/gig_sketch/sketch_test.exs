@@ -221,6 +221,86 @@ defmodule GigSketch.SketchTest do
       end)
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" stipple probes: as
+    # many dots as 1.1 times the shape's box's area over the gap squared, rounded down, at most
+    # 3,000; 0.12 of the gap in radius.
+    test "stipples as many dots as ggsketch, as big" do
+      stipple = %Sketch{roughness: 0, fill_style: :stipple}
+
+      for {xmin, xmax, ymin, ymax, gap, count} <- [
+            {288.0, 432.0, 216.0, 360.0, :auto, 48},
+            {72.0, 648.0, 216.0, 360.0, :auto, 195},
+            {288.0, 324.0, 216.0, 252.0, 14.4, 6},
+            {288.0, 324.0, 216.0, 252.0, 7.2, 27},
+            {72.0, 648.0, 72.0, 504.0, 7.2, 3000}
+          ] do
+        box = %Rectangle{xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax, fill: "#FF0000"}
+        dots = fill(Sketch.restyle(%{stipple | hachure_gap: gap}, [box], @size))
+
+        assert length(dots) == count
+      end
+
+      for dot <- fill(Sketch.restyle(%{stipple | hachure_gap: 28.8}, [@square], @size)) do
+        {left, right} = dot.points |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+        assert_in_delta (right - left) / 2, 3.456, 0.05
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" stipple probes: the
+    # dots fall at random over the shape's box, a triangle keeping about half of 3,000 (1,485 to
+    # 1,514 over three seeds), and as far apart as random places are.
+    test "stipples at random over the shape, only inside it" do
+      stipple = %Sketch{roughness: 0, fill_style: :stipple, hachure_gap: 4.83}
+      triangle = %Polygon{points: [{144.0, 72.0}, {576.0, 72.0}, {144.0, 504.0}], fill: "#FF0000"}
+      centres = Enum.map(fill(Sketch.restyle(stipple, [triangle], @size)), &dot_centre/1)
+
+      assert length(centres) in 1400..1600
+      # A loop runs a little past its start, so its points' mean is within a point of its place.
+      assert Enum.all?(centres, fn {x, y} ->
+               x > 143.0 and y > 71.0 and x - 144.0 + (y - 72.0) < 433.0
+             end)
+
+      square = fill(Sketch.restyle(%{stipple | hachure_gap: 7.2}, [@square], @size))
+
+      quarters =
+        Enum.frequencies_by(square, fn dot ->
+          {x, y} = dot_centre(dot)
+          {x < 360.0, y < 288.0}
+        end)
+
+      assert map_size(quarters) == 4
+      assert Enum.all?(Map.values(quarters), fn count -> count in 380..500 end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" stipple probes on the
+    # 4 in square at roughness 2: a dot's points stray from their middle distance a median
+    # 0.75 to 0.81 pt 0.4 in apart and 0.61 to 0.63 pt 0.1 in apart. Moved by `@stipple_wobble`.
+    test "draws stipple dots as steadily as ggsketch's" do
+      for {gap, expected} <- [{28.8, 0.78}, {7.2, 0.62}] do
+        dots =
+          fill(
+            Sketch.restyle(
+              %Sketch{roughness: 2, fill_style: :stipple, hachure_gap: gap},
+              [@square],
+              @size
+            )
+          )
+
+        stray =
+          median(
+            Enum.flat_map(dots, fn dot ->
+              ring = Enum.drop(dot.points, -1)
+              centre = mean(ring)
+              radii = Enum.map(ring, fn point -> distance(point, centre) end)
+              middle = median(radii)
+              Enum.map(radii, fn radius -> abs(radius - middle) end)
+            end)
+          )
+
+        assert_in_delta stray, expected, 0.1
+      end
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the plan's "Group 2" probes, an 8 by 6 in
     # square zigzagged 0.4 in apart at 0°: a hachure line's points stray from the straight line
     # between its ends a median 0.75 pt at roughness 1 and 1.49 pt at 2, a third of an outline's
@@ -519,6 +599,8 @@ defmodule GigSketch.SketchTest do
       assert_in_delta y, expected_y, 1.0e-9
     end)
   end
+
+  defp dot_centre(dot), do: mean(Enum.drop(dot.points, -1))
 
   defp mean(points) do
     count = length(points)

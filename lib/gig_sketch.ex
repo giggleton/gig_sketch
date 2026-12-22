@@ -24,8 +24,9 @@ defmodule GigSketch do
   seed draws the same plot. Those that fill take the options of the fill: `fill_style:`, hatched
   (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
-  way joined only inside the mark) or `:solid`; `hachure_angle:`, the hatching's angle
-  in degrees; `hachure_gap:`, the gap between its lines in millimetres, or `:auto`; and
+  way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
+  gap) or `:solid`; `hachure_angle:`, the hatching's angle in degrees; `hachure_gap:`, the gap
+  between its lines in millimetres, or `:auto`; and
   `fill_weight:`, its lines' width in millimetres.
 
       iex> svg =

@@ -169,13 +169,14 @@ defmodule GigSketch.SketchGeom do
 
     fill = [
       fill_style: [
-        type: {:in, [:hachure, :cross_hatch, :dots, :dashed, :zigzag, :zigzag_line, :solid]},
+        type:
+          {:in, [:hachure, :cross_hatch, :dots, :dashed, :zigzag, :zigzag_line, :stipple, :solid]},
         default: Keyword.get(defaults, :fill_style, :hachure),
         doc:
           "How a mark is filled: `:hachure`, parallel lines; `:cross_hatch`, lines both ways; " <>
             "`:dashed`, the lines dashed; `:dots`, rows of dots; `:zigzag`, the lines joined " <>
-            "end to start; `:zigzag_line`, one stroke there and back; `:solid`. A zigzag's " <>
-            "joins stay inside the mark."
+            "end to start; `:zigzag_line`, one stroke there and back; `:stipple`, dots at " <>
+            "random; `:solid`. A zigzag's joins stay inside the mark."
       ],
       hachure_angle: [
         type: {:custom, __MODULE__, :validate_number, []},

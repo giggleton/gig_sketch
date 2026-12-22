@@ -17,7 +17,8 @@ defmodule GigSketch.Hachure do
   # crossings meet and drop a line, gig_sketch may keep a short one.
   #
   # `inside?/3` says whether a straight line between two places stays inside the shape, its outline
-  # counted inside, which is where a zigzag fill joins its lines.
+  # counted inside, which is where a zigzag fill joins its lines; `covers?/3` whether a place is,
+  # which is where a stipple keeps its dots.
 
   @typedoc "A place in points from the box's bottom left, y up."
   @type point :: {float(), float()}
@@ -148,10 +149,18 @@ defmodule GigSketch.Hachure do
     |> Enum.sort()
     |> Enum.chunk_every(2, 1, :discard)
     |> Enum.all?(fn [start, finish] ->
-      middle = along(from, to, (start + finish) / 2)
-      Enum.any?(sides, fn side -> on?(middle, side) end) or within?(middle, sides, rule)
+      covered?(along(from, to, (start + finish) / 2), sides, rule)
     end)
   end
+
+  # Whether a place is inside the shape by the rule, or on its outline.
+  @doc false
+  @spec covers?([ring()], point(), :evenodd | :winding) :: boolean()
+  def covers?(rings, place, rule) when is_list(rings) and rule in [:evenodd, :winding],
+    do: covered?(place, Enum.flat_map(rings, &sides/1), rule)
+
+  defp covered?(place, sides, rule),
+    do: Enum.any?(sides, fn side -> on?(place, side) end) or within?(place, sides, rule)
 
   defp sides([]), do: []
   defp sides([first | _rest] = ring), do: Enum.zip(ring, tl(ring) ++ [first])

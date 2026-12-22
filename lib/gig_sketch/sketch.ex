@@ -15,7 +15,8 @@ defmodule GigSketch.Sketch do
   #     colour `fill_weight` points wide, steadier than an outline and straight at a roughness of
   #     0; `:cross_hatch`, those and the same at the angle plus 90; `:dashed` and `:dots`, each
   #     line dashed or dotted, steadier still; `:zigzag` and `:zigzag_line`, the lines joined, a
-  #     join only where it stays inside; `:solid`, the fill inside the first outline stroke; a
+  #     join only where it stays inside; `:stipple`, dots at random places inside, more the
+  #     smaller the gap; `:solid`, the fill inside the first outline stroke; a
   #     path's rings each outlined by hand, and filled together by its rule, a hole left clear;
   #   * a circle, a point's mark, is `passes` loops (`GigSketch.Rough.ellipse/4`) in its outline
   #     colour, or its fill's where it has no outline, and no fill, as ggsketch draws its points.
@@ -40,6 +41,12 @@ defmodule GigSketch.Sketch do
   @line_wobble 0.3
   @dash_wobble 0.2
   @dot_wobble 0.25
+  # A stipple's dots: how many to the gap's square, at most how many, their radius as a share of
+  # the gap, as ggsketch's drawings show them, and how rough, calibrated against ggsketch's.
+  @stipple_density 1.1
+  @stipple_most 3000
+  @stipple_share 0.12
+  @stipple_wobble 0.3
 
   defstruct roughness: 1,
             bowing: 1,
@@ -51,7 +58,7 @@ defmodule GigSketch.Sketch do
             fill_weight: @default_fill_weight
 
   @type fill_style ::
-          :hachure | :cross_hatch | :dots | :dashed | :zigzag | :zigzag_line | :solid
+          :hachure | :cross_hatch | :dots | :dashed | :zigzag | :zigzag_line | :stipple | :solid
 
   @type t :: %__MODULE__{
           roughness: number(),
@@ -153,9 +160,34 @@ defmodule GigSketch.Sketch do
      ], random}
   end
 
+  # Stipple: as many places as `@stipple_density` times the shape's box's area over the gap
+  # squared, at most `@stipple_most`, each uniformly random in the box, a dot `@stipple_share` of
+  # the gap in radius at each one inside the shape by its rule (the plan's "Group 2").
+  defp fill(rings, rule, _outlines, shape, %{fill_style: :stipple} = sketch, random) do
+    gap = gap(rings, sketch)
+    corners = List.flatten(rings)
+    {left, right} = corners |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+    {bottom, top} = corners |> Enum.map(fn {_x, y} -> y end) |> Enum.min_max()
+
+    count =
+      min(@stipple_most, floor(@stipple_density * (right - left) * (top - bottom) / gap ** 2))
+
+    {places, random} =
+      Enum.map_reduce(1..count//1, random, fn _index, random ->
+        {across, random} = :rand.uniform_s(random)
+        {up, random} = :rand.uniform_s(random)
+        {{left + across * (right - left), bottom + up * (top - bottom)}, random}
+      end)
+
+    places
+    |> Enum.filter(fn place -> Hachure.covers?(rings, place, rule) end)
+    |> Enum.flat_map_reduce(random, fn place, random ->
+      dot(place, @stipple_share * gap, @stipple_wobble, shape, sketch, random)
+    end)
+  end
+
   defp fill(rings, rule, _outlines, shape, sketch, random) do
-    gap =
-      if sketch.hachure_gap == :auto, do: Hachure.default_gap(rings), else: sketch.hachure_gap
+    gap = gap(rings, sketch)
 
     angles =
       case sketch.fill_style do
@@ -251,20 +283,26 @@ defmodule GigSketch.Sketch do
         do: [between(from, to, 0.5)],
         else: Enum.map(0..(count - 1)//1, fn index -> between(from, to, index / (count - 1)) end)
 
-    radius = @dot_share * gap
-
     Enum.flat_map_reduce(places, random, fn place, random ->
-      {[loop], random} =
-        Rough.ellipse(
-          place,
-          {radius, radius},
-          %{settings(sketch) | passes: 1, roughness: @dot_wobble * sketch.roughness},
-          random
-        )
-
-      {[fill_line(loop, shape, sketch)], random}
+      dot(place, @dot_share * gap, @dot_wobble, shape, sketch, random)
     end)
   end
+
+  # One dot of a fill: a loop round its place, as rough as the sketch times `wobble`.
+  defp dot(place, radius, wobble, shape, sketch, random) do
+    {[loop], random} =
+      Rough.ellipse(
+        place,
+        {radius, radius},
+        %{settings(sketch) | passes: 1, roughness: wobble * sketch.roughness},
+        random
+      )
+
+    {[fill_line(loop, shape, sketch)], random}
+  end
+
+  defp gap(rings, %{hachure_gap: :auto}), do: Hachure.default_gap(rings)
+  defp gap(_rings, %{hachure_gap: gap}), do: gap
 
   # One stroke of a fill through its points, straight at a roughness of 0 as ggsketch draws it,
   # otherwise as rough as the sketch times `wobble`.

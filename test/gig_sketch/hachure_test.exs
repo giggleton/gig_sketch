@@ -247,6 +247,20 @@ defmodule GigSketch.HachureTest do
     end
   end
 
+  describe "covers?/3" do
+    test "covers a place inside the shape or on its outline, and none outside or in a hole" do
+      outer = [{0.0, 0.0}, {300.0, 0.0}, {300.0, 200.0}, {0.0, 200.0}]
+      hole = [{100.0, 50.0}, {200.0, 50.0}, {200.0, 150.0}, {100.0, 150.0}]
+
+      assert Hachure.covers?([outer, hole], {50.0, 100.0}, :evenodd)
+      assert Hachure.covers?([outer, hole], {300.0, 120.0}, :evenodd)
+      assert Hachure.covers?([outer, hole], {100.0, 100.0}, :evenodd)
+      refute Hachure.covers?([outer, hole], {310.0, 100.0}, :evenodd)
+      refute Hachure.covers?([outer, hole], {150.0, 100.0}, :evenodd)
+      assert Hachure.covers?([outer, hole], {150.0, 100.0}, :winding)
+    end
+  end
+
   defp on_square?({x, y}) do
     inside? = x > 216 - 1.0e-9 and x < 504 + 1.0e-9 and y > 144 - 1.0e-9 and y < 432 + 1.0e-9
 

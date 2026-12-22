@@ -39,8 +39,8 @@ The layers, each named for the Giggly function whose marks it draws:
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
 and `seed:`, the same seed drawing the same plot. The filled ones take the fill's too:
-`fill_style:` (`:hachure`, `:cross_hatch`, `:dashed`, `:dots`, `:zigzag`, `:zigzag_line` or
-`:solid`), `hachure_angle:`, `hachure_gap:` and
+`fill_style:` (`:hachure`, `:cross_hatch`, `:dashed`, `:dots`, `:zigzag`, `:zigzag_line`,
+`:stipple` or `:solid`), `hachure_angle:`, `hachure_gap:` and
 `fill_weight:`.
 
 ## Relationship to ggsketch
@@ -55,8 +55,9 @@ Where it differs:
 - A hatched fill's lines end on the outline; ggsketch's can stop short of it or run past it.
 - A zigzag is joined only inside the mark, its stroke broken where a join would leave it;
   ggsketch's joins cross a notch or a hole.
-- Every shape's hatching is spaced by the rule ggsketch uses for rectangles, 15% of its smaller
-  side between 0.04 and 0.4 inches, so a wide area's lines lie further apart than ggsketch's.
+- Every shape's fill is spaced by the rule ggsketch uses for rectangles, 15% of its smaller side
+  between 0.04 and 0.4 inches, so a wide area's lines lie further apart, and its stipple's dots
+  are fewer and bigger, than ggsketch's.
 - Not yet: `roughness` mapped from the data, `corner_radius:`, a line's `medium:`, the fill
-  styles `:scribble`, `:stipple`, `:pencil_shade` and `:watercolor`, `theme_sketch()`'s `dark` and `paper`, and
+  styles `:scribble`, `:pencil_shade` and `:watercolor`, `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts, annotations and the rest).

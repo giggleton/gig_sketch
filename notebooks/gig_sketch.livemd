@@ -61,7 +61,8 @@ bar's hatching, and the bars are stacked unless another `position:` is given:
 
 `fill_style:` is `:hachure`, lines one way, the default; `:cross_hatch`, lines both ways;
 `:dashed`, the lines dashed; `:dots`, rows of dots; `:zigzag`, the lines joined end to start;
-`:zigzag_line`, one stroke there and back; or `:solid`, filled inside the first outline:
+`:zigzag_line`, one stroke there and back; `:stipple`, dots at random, more the smaller the gap;
+or `:solid`, filled inside the first outline:
 
 ```elixir
 mpg
@@ -85,6 +86,12 @@ mpg
 mpg
 |> Plot.new(%{x: :drv, fill: :drv})
 |> GigSketch.geom_sketch_bar(fill_style: :zigzag_line)
+```
+
+```elixir
+mpg
+|> Plot.new(%{x: :drv, fill: :drv})
+|> GigSketch.geom_sketch_bar(fill_style: :stipple, hachure_gap: 2)
 ```
 
 A zigzag's joins stay inside the mark, so a shape with a notch or a hole, such as a filled
