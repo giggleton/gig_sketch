@@ -191,13 +191,20 @@ defmodule GigSketch.CalloutTest do
         ~r/<(polyline|polygon|text)[^>]*?(?:points='([\d.]+),|>([^<]*)<)/
         |> Regex.scan(svg, capture: :all_but_first)
         |> Enum.flat_map(fn
-          ["text", _x, text] when text in ["look here", "a longer note", "no leader"] -> [text]
-          [element, start | _rest] when start in ["251.88", "485.15"] -> ["#{element} #{start}"]
-          _other -> []
+          ["text", _x, text] when text in ["look here", "a longer note", "no leader"] ->
+            [text]
+
+          [element, start | _rest] when start in ["251.88", "485.15", "219.34"] ->
+            ["#{element} #{start}"]
+
+          _other ->
+            []
         end)
 
       assert order == [
                "polyline 251.88",
+               "polygon 219.34",
+               "polyline 219.34",
                "look here",
                "polyline 485.15",
                "a longer note",
@@ -315,6 +322,46 @@ defmodule GigSketch.CalloutTest do
       assert all_near?(near_head, [{203.88, 385.78}, {208.92, 385.68}, {205.76, 389.6}])
       assert all_near?(inward, [{573.22, 152.65}, {558.47, 152.65}])
       assert all_near?(inward_head, [{563.04, 154.78}, {558.47, 152.65}, {563.04, 150.52}])
+    end
+  end
+
+  describe "the leader's length" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe6.R's edge_leader: a target on its
+    # box's edge, within 0.001 in of where the leader would start, has no leader; one 0.5 pt
+    # beyond has one, its head at the shortest, 0.07 in.
+    test "draws no leader shorter than 0.001 in" do
+      rows = %{
+        "x" => [2.5, 2.5],
+        "y" => [1, 3],
+        "xend" => [2.7190003204, 2.7230054470],
+        "yend" => [1, 3],
+        "label" => ["no leader", "no leader"]
+      }
+
+      strokes =
+        for {"polyline", points, _style} <- rows |> callouts(@flat) |> svg() |> marks(),
+            length(points) <= 3,
+            do: points
+
+      assert [leader, head] = strokes
+      assert all_near?(leader, [{398.55, 152.65}, {399.05, 152.65}])
+      assert all_near?(head, [{394.48, 150.52}, {399.05, 152.65}, {394.48, 154.78}])
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R's mid_leader: a leader whose head,
+    # 22% of its straight length, falls between 0.07 and 0.18 in.
+    test "heads a leader 22% of its length, between the shortest and the longest" do
+      rows = %{"x" => [1.5], "y" => [3], "xend" => [1.9], "yend" => [2.8], "label" => ["mid"]}
+
+      strokes =
+        for {"polyline", points, _style} <- rows |> callouts(@flat) |> svg() |> marks(),
+            length(points) <= 12,
+            do: points
+
+      assert [leader, head] = strokes
+      assert near?(List.first(leader), {259.59, 159.14})
+      assert near?(List.last(leader), {296.31, 177.18})
+      assert all_near?(head, [{290.66, 170.17}, {296.31, 177.18}, {287.31, 177.0}])
     end
   end
 
@@ -482,13 +529,74 @@ defmodule GigSketch.CalloutTest do
       assert length(looks) == 4
 
       assert Enum.all?(looks, fn style ->
-               style =~ "font-size: 11.04px" and style =~ "Liberation Sans" and
+               style =~ "font-size: 11.04px" and
+                 style =~ ~s(font-family: "Liberation Sans", Arial, Helvetica, sans-serif;) and
                  not (style =~ "fill-opacity")
              end)
     end
   end
 
+  describe "the mapping" do
+    test "takes a family and a group from its own mapping" do
+      mapping = Map.merge(@mapping, %{family: :font, group: :label})
+
+      svg =
+        @notes
+        |> Map.put("font", ["serif", "serif", "serif"])
+        |> callouts(@flat, mapping)
+        |> svg()
+
+      looks = for {_text, _place, style} <- labels(svg), do: style
+      assert length(looks) == 4
+      assert Enum.all?(looks, fn style -> style =~ "serif" and not (style =~ "sans-serif") end)
+    end
+  end
+
   describe "the rows" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R's missing_looks, identity scales:
+    # a row missing its colour keeps its box's fill, its strokes and label unseen; one missing its
+    # width keeps its fill and label, and draws no leader, head or outline.
+    test "keeps a box's fill where its row is missing its colour or its width" do
+      rows = %{
+        "x" => [1.5, 3.5, 2.5],
+        "y" => [3, 3, 1],
+        "xend" => [2.5, 2.5, 4],
+        "yend" => [1.5, 1.5, 2],
+        "label" => ["no colour", "no fill", "no width"],
+        "col" => [nil, "red", "blue"],
+        "fil" => ["gold", nil, "gold"],
+        "lw" => [0.5, 0.5, nil]
+      }
+
+      mapping = Map.merge(@mapping, %{color: :col, fill: :fil, linewidth: :lw})
+
+      svg =
+        rows
+        |> callouts(@flat, mapping)
+        |> Plot.scale_color_identity()
+        |> Plot.scale_fill_identity()
+        |> Plot.scale_linewidth_identity()
+        |> svg()
+
+      extents = for points <- fills(svg, "#FFD700"), do: points |> box() |> elem(0)
+
+      assert [first, second] = extents
+
+      assert all_near?([{elem(first, 0), elem(first, 2)}, {elem(first, 1), elem(first, 3)}], [
+               {219.34, 144.53},
+               {273.4, 160.77}
+             ])
+
+      assert all_near?([{elem(second, 0), elem(second, 2)}, {elem(second, 1), elem(second, 3)}], [
+               {346.33, 389.82},
+               {396.09, 406.06}
+             ])
+
+      assert for({text, _place, _style} <- labels(svg), do: text) == ["no fill", "no width"]
+      assert marks(svg, "#0000FF") == []
+      assert length(marks(svg, "#FF0000")) == 3
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), edge.R: an empty label a box of its padding
     # across and a line high; a row missing its label, or its place, nothing at all.
     test "draws a box for an empty label, and nothing for a row missing its label or place" do
@@ -541,8 +649,29 @@ defmodule GigSketch.CalloutTest do
                {636.98, 289.58}
              ])
 
-      assert Enum.any?(shapes(svg, "polyline"), fn {points, style} ->
-               style =~ "stroke: #FFFFFF" and
+      hatches =
+        for {[{x, y} | _rest] = points, style} <- shapes(svg, "polyline"),
+            style =~ "stroke: #FFFFFF",
+            x > 630 and y > 276 and y < 291,
+            do: points
+
+      assert [hatch] = hatches
+      assert all_near?(hatch, [{636.98, 289.58}, {650.11, 276.45}])
+
+      # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R's legend_alpha: each key's
+      # strokes 0.5 mm wide, its outline and hatching at the layer's alpha.
+      faint = @notes |> callouts([alpha: 0.5, show_legend: true] ++ @flat, colored) |> svg()
+
+      [{_points, outline}] =
+        for {points, style} <- shapes(faint, "polyline"),
+            style =~ "stroke: #00BA38",
+            length(points) == 5,
+            do: {points, style}
+
+      assert outline =~ "stroke-width: 1.07" and outline =~ "stroke-opacity: 0.50"
+
+      assert Enum.any?(shapes(faint, "polyline"), fn {points, style} ->
+               style =~ "stroke: #FFFFFF; stroke-opacity: 0.50" and
                  all_near?(points, [{636.98, 289.58}, {650.11, 276.45}])
              end)
 

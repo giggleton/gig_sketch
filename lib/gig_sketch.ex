@@ -289,7 +289,9 @@ defmodule GigSketch do
   own, beside Giggly's options for the marks. Each callout is drawn whole in turn, in its own
   colour, fill, alpha and width, black, filled white and 0.5 mm wide unless given, its strokes
   bowed 0.6; its label in its colour and alpha, `size` and `family`. A row missing its place or
-  its label draws nothing. Its layer is drawn in no legend unless `show_legend:` says so.
+  its label draws nothing; one missing its colour draws its box's fill alone, and one missing its
+  width its fill and label, with no leader or outline. Its layer is drawn in no legend unless
+  `show_legend:` says so.
 
   ## Options
 

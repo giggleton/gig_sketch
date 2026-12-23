@@ -28,6 +28,8 @@ defmodule GigSketch.SketchCallout do
   @leaders [:straight, :elbow, :curved]
   # The key's hachure's gap in points.
   @key_gap 0.22 * 72
+  # The colour a label missing its own is measured in; it draws nothing.
+  @unseen_label "#000000"
 
   @enforce_keys [:sketch, :callout]
   defstruct @enforce_keys
@@ -126,8 +128,10 @@ defmodule GigSketch.SketchCallout do
   def setup_data(_geom, frame, _axis_types), do: frame
 
   # Each row's centre and target placed in the panel, its label laid out centred there by
-  # Giggly's text, and its looks, handed to the drawing; a row missing its centre or its label
-  # draws nothing, and one missing its target no leader.
+  # Giggly's text, and its looks, handed to the drawing; a row missing its label draws nothing,
+  # and one missing its target no leader. As ggsketch draws them, a row missing its colour keeps
+  # its box's fill, its strokes and label unseen, and one missing its width keeps its fill and
+  # label, its leader, head and outline undrawn.
   @impl Giggly.Geom
   def draw_panel(geom, frame, context) do
     centres = placed(context, DataFrame.pull(frame, :x), DataFrame.pull(frame, :y))
@@ -140,9 +144,11 @@ defmodule GigSketch.SketchCallout do
       Enum.zip_with(
         [colors, alphas, fills, DataFrame.pull(frame, :linewidth)],
         fn [color, alpha, fill, width] ->
+          stroke = if is_number(width), do: color || :none, else: :none
+
           %{
-            color: Mark.hex(color || :none),
-            opacity: Mark.opacity(color || :none, alpha),
+            color: Mark.hex(stroke),
+            opacity: Mark.opacity(stroke, alpha),
             fill: Mark.hex(fill || :none),
             fill_opacity: Mark.opacity(fill || :none, alpha),
             width: if(is_number(width), do: width * @line_points_per_millimetre, else: 0.0)
@@ -155,7 +161,7 @@ defmodule GigSketch.SketchCallout do
       |> Enum.zip_with(fn [centre, target, look, label] ->
         Map.merge(look, %{centre: centre, target: target, label: label})
       end)
-      |> Enum.reject(fn callout -> callout.centre == :none or callout.label == :none end)
+      |> Enum.reject(fn callout -> callout.label == :none end)
 
     [%Callouts{callouts: callouts, callout: geom.callout, sketch: geom.sketch}]
   end
@@ -174,9 +180,12 @@ defmodule GigSketch.SketchCallout do
   defp float(_missing), do: nil
 
   # Each row's label as Giggly's text lays it out, centred at the row's place: its half width
-  # and half height in points and what draws it; `:none` for a row with no label or no place.
+  # and half height in points and what draws it; `:none` for a row with no label or no place. A
+  # label missing its colour is measured as if it had one, since its box still shows, and drawn
+  # by nothing.
   defp labels(frame, context) do
     rows = DataFrame.row_count(frame)
+    colors = DataFrame.pull(frame, :color)
 
     text_frame =
       DataFrame.new(
@@ -184,7 +193,7 @@ defmodule GigSketch.SketchCallout do
         y: DataFrame.pull(frame, :y),
         label: DataFrame.pull(frame, :label),
         angle: List.duplicate(0.0, rows),
-        color: DataFrame.pull(frame, :color),
+        color: Enum.map(colors, fn color -> color || @unseen_label end),
         alpha: DataFrame.pull(frame, :alpha),
         size: DataFrame.pull(frame, :size),
         family: DataFrame.pull(frame, :family),
@@ -197,12 +206,15 @@ defmodule GigSketch.SketchCallout do
     Geom.Text
     |> Geom.new([])
     |> Geom.Text.label_boxes(text_frame, context)
-    |> Enum.map(fn
-      :none ->
+    |> Enum.zip_with(colors, fn
+      :none, _color ->
         :none
 
-      %{box: {left, bottom, right, top}, primitives: primitives} ->
-        %{half: {(right - left) / 2, (top - bottom) / 2}, primitives: primitives}
+      %{box: {left, bottom, right, top}, primitives: primitives}, color ->
+        %{
+          half: {(right - left) / 2, (top - bottom) / 2},
+          primitives: if(is_nil(color), do: [], else: primitives)
+        }
     end)
   end
 
