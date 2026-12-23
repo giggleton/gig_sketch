@@ -281,6 +281,43 @@ defmodule GigSketch do
   end
 
   @doc """
+  Adds a layer of callouts drawn by hand, each its `label` in a box round its `x` and `y`,
+  rounded by `corner_radius:`, with a leader from the box to its `xend` and `yend` where it has
+  both, run as `leader:` says and headed as `arrow_head:` says.
+
+  It needs `:x`, `:y` and `:label`, and takes `:xend` and `:yend`, and the hand's options and its
+  own, beside Giggly's options for the marks. Each callout is drawn whole in turn, in its own
+  colour, fill, alpha and width, black, filled white and 0.5 mm wide unless given, its strokes
+  bowed 0.6; its label in its colour and alpha, `size` and `family`. A row missing its place or
+  its label draws nothing. Its layer is drawn in no legend unless `show_legend:` says so.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchCallout.callout_options())}
+
+      iex> svg =
+      ...>   %{"x" => [1], "y" => [3], "xend" => [3], "yend" => [1], "note" => ["look"]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, xend: :xend, yend: :yend, label: :note})
+      ...>   |> GigSketch.geom_sketch_callout(fill: "lightyellow", leader: :curved)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "#FFFFE0"
+      true
+  """
+  @spec geom_sketch_callout(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_callout(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_callout(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_callout(plot, %{}, options)
+
+  def geom_sketch_callout(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchCallout}
+    options = Keyword.put_new(options, :show_legend, false)
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_callout/3")
+  end
+
+  @doc """
   Adds a layer of points drawn by hand, each a loop or two round its `x` and `y` as wide as
   `Giggly.Plot.geom_point/3` would draw it, never filled, half as rough as the other marks unless
   `roughness:` is given.
@@ -1077,19 +1114,20 @@ defmodule GigSketch do
     polygon: GigSketch.SketchPolygon,
     circle: GigSketch.SketchCircle,
     ellipse: GigSketch.SketchEllipse,
-    arrow: GigSketch.SketchArrow
+    arrow: GigSketch.SketchArrow,
+    callout: GigSketch.SketchCallout
   ]
 
   @doc """
   Adds an annotation drawn by hand: marks placed by values given here rather than by the plot's
   data, as `Giggly.Plot.annotate/3` places them, drawn by the sketched geom `geom` names:
-  `:point`, `:line`, `:path`, `:segment`, `:rect`, `:polygon`, `:circle`, `:ellipse` or `:arrow`,
-  each drawn as its `geom_sketch_*` function draws it.
+  `:point`, `:line`, `:path`, `:segment`, `:rect`, `:polygon`, `:circle`, `:ellipse`, `:arrow` or
+  `:callout`, each drawn as its `geom_sketch_*` function draws it.
 
   Its positions, the `x` and `y` of points, lines, paths, polygons, circles and ellipses, a
-  segment's and an arrow's `xend` and `yend` too, a rectangle's `xmin`, `xmax`, `ymin` and `ymax`,
+  segment's and an arrow's `xend` and `yend` too, a callout's where it has a leader, a rectangle's `xmin`, `xmax`, `ymin` and `ymax`,
   are each one value or a list, one per annotation, and so are a circle's radius `r`, an
-  ellipse's radii `a` and `b`, an arrow's `label`, and each look (`colour:`, `fill:`, `alpha:`, `linewidth:` and the rest);
+  ellipse's radii `a` and `b`, an arrow's and a callout's `label`, and each look (`colour:`, `fill:`, `alpha:`, `linewidth:` and the rest);
   the hand's and the fill's options take one value. It takes nothing from the plot's mapping and
   is drawn in no legend.
 

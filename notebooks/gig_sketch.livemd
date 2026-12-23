@@ -287,6 +287,27 @@ or `:bar`, and `arrow_length:` its length in millimetres:
 |> Plot.ylim(0, 4)
 ```
 
+## Callouts
+
+`GigSketch.geom_sketch_callout/3` sets each row's `label` in a box drawn by hand round its `x`
+and `y`, its corners rounded by `corner_radius:`, with a leader to its `xend` and `yend` where it
+has both: `:straight`, `:elbow` or `:curved`, as `leader:` says, headed as `arrow_head:` says. A
+row with no target has no leader. Its layer is drawn in no legend unless `show_legend:` says so:
+
+```elixir
+%{
+  "x" => [1.5, 3.5, 2.5],
+  "y" => [3, 3, 1],
+  "xend" => [2.5, 2.5, nil],
+  "yend" => [1.5, 1.5, nil],
+  "label" => ["look here", "a longer note\non two lines", "no leader"]
+}
+|> Plot.new(%{x: :x, y: :y, xend: :xend, yend: :yend, label: :label})
+|> GigSketch.geom_sketch_callout(leader: :curved, fill: "lightyellow")
+|> Plot.xlim(0, 5)
+|> Plot.ylim(0, 4)
+```
+
 ## Areas
 
 `GigSketch.geom_sketch_area/3` hatches the area under each group's line, with no outline, as
@@ -651,6 +672,22 @@ mtcars
   yend: 11.2,
   label: "the heaviest",
   colour: "firebrick"
+)
+```
+
+`:callout` boxes a note and points it at a place:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.annotate_sketch(:callout,
+  x: 2.2,
+  y: 15,
+  label: "the heaviest",
+  xend: 5.3,
+  yend: 11.2,
+  leader: :elbow
 )
 ```
 

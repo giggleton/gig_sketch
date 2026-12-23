@@ -24,12 +24,11 @@ defmodule GigSketch.SketchArrow do
   alias Giggly.DataFrame
   alias Giggly.Geom
   alias Giggly.Geom.{Context, Mark}
-  alias GigSketch.{Arrows, KeyWave, Sketch, SketchGeom}
+  alias GigSketch.{Arrows, Heads, KeyWave, Sketch, SketchGeom}
 
   # A line width in millimetres as Giggly writes it in points.
   @line_points_per_millimetre 72.27 / 25.4 / 96 * 72
   @points_per_millimetre 72 / 25.4
-  @heads [:triangle_open, :triangle_filled, :barb, :fishtail, :dot, :bar]
 
   @enforce_keys [:sketch, :arrow]
   defstruct @enforce_keys
@@ -52,57 +51,38 @@ defmodule GigSketch.SketchArrow do
             "share of its length, to its left for a positive number; `:auto` bends each 0.3 " <>
             "to its left where it runs right, to its right where it runs left, and to its " <>
             "left where it runs straight up or down."
-      ],
-      arrow_head: [
-        type: {:in, @heads},
-        default: :triangle_open,
-        doc:
-          "The head: `:triangle_open`, two strokes; `:triangle_filled`; `:barb`, a kite; " <>
-            "`:fishtail`, a triangle notched at its back; `:dot`; or `:bar`, a stroke across."
-      ],
-      arrow_length: [
-        type: {:custom, SketchGeom, :validate_gap, []},
-        default: :auto,
-        doc:
-          "Each head's length in millimetres, above 0, or `:auto`, 22% of its arrow's " <>
-            "length between about 1.8 and 5.1 mm."
-      ],
-      arrow_angle: [
-        type: {:custom, SketchGeom, :validate_number, []},
-        default: 25,
-        doc: "The angle in degrees between each side of a head and its shaft."
-      ],
-      ends: [
-        type: {:in, [:last, :first, :both]},
-        default: :last,
-        doc: "Which ends take a head: `:last`, at `xend` and `yend`; `:first`; or `:both`."
-      ],
-      label_gap: [
-        type: {:custom, SketchGeom, :validate_number, []},
-        default: 0.012,
-        doc:
-          "How far each label is set back from its arrow's tail along each axis the arrow " <>
-            "runs, as a share of the panel's width and height."
       ]
-    ]
+    ] ++
+      Heads.options("5.1") ++
+      [
+        ends: [
+          type: {:in, [:last, :first, :both]},
+          default: :last,
+          doc: "Which ends take a head: `:last`, at `xend` and `yend`; `:first`; or `:both`."
+        ],
+        label_gap: [
+          type: {:custom, SketchGeom, :validate_number, []},
+          default: 0.012,
+          doc:
+            "How far each label is set back from its arrow's tail along each axis the arrow " <>
+              "runs, as a share of the panel's width and height."
+        ]
+      ]
   end
 
   @impl Giggly.Geom
   def new(options) do
-    arrow = %{
-      curvature: Keyword.fetch!(options, :curvature),
-      head: Keyword.fetch!(options, :arrow_head),
-      length: head_length(Keyword.fetch!(options, :arrow_length)),
-      half_angle: Keyword.fetch!(options, :arrow_angle) * :math.pi() / 180,
-      ends: Keyword.fetch!(options, :ends),
-      label_gap: Keyword.fetch!(options, :label_gap)
-    }
+    arrow =
+      options
+      |> Heads.new()
+      |> Map.merge(%{
+        curvature: Keyword.fetch!(options, :curvature),
+        ends: Keyword.fetch!(options, :ends),
+        label_gap: Keyword.fetch!(options, :label_gap)
+      })
 
     %__MODULE__{sketch: SketchGeom.sketch(options), arrow: arrow}
   end
-
-  defp head_length(:auto), do: :auto
-  defp head_length(millimetres), do: millimetres * @points_per_millimetre
 
   @impl Giggly.Geom
   def accepted_aesthetics(_geom),

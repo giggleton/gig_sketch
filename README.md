@@ -38,10 +38,12 @@ The layers, each named for the Giggly function whose marks it draws:
   axis's units;
 - arrows: `geom_sketch_arrow/3`, each bent, headed at either end or both and labelled at its
   tail, drawn in no legend unless `show_legend:` says so;
+- callouts: `geom_sketch_callout/3`, each label in a rounded box with a leader, straight,
+  elbowed or curved, to its target, drawn in no legend unless `show_legend:` says so;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
-  circles, ellipses and arrows placed by values given in the call, each look one value or one per annotation, and
+  circles, ellipses, arrows and callouts placed by values given in the call, each look one value or one per annotation, and
   `annotate_sketch_underline/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
@@ -83,6 +85,10 @@ Where it differs:
   named by `arrow_head:` alone, ggsketch's `arrow_type` left out, its `"closed"` the
   `:triangle_filled` head. An annotated arrow is `annotate_sketch(plot, :arrow, ...)`; there is no
   `annotate_sketch_arrow`.
+- A callout's `padding:` and `arrow_length:` are in millimetres; ggsketch's are in inches. An
+  annotated callout is `annotate_sketch(plot, :callout, ...)`; there is no
+  `annotate_sketch_callout`. Its leader and box wander about a quarter less than ggsketch's: the
+  hand bows one long line less evenly than ggsketch does, an open item of the hand's own.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
-  ggsketch's layers of its own (pies, radar charts, callouts and the rest).
+  ggsketch's layers of its own (pies, radar charts and the rest).

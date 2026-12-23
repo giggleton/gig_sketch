@@ -11,21 +11,16 @@ defmodule GigSketch.Arrows do
   #     arrow's left where it runs right or straight up or down, to its right where it runs left.
   #     It is drawn by hand as a line is (`GigSketch.Sketch`);
   #   * each head points along the shaft's end, away from the control, `length` long, or 22% of
-  #     the straight distance from tail to tip between 0.07 and 0.2 inches, its sides `half_angle`
-  #     from the shaft: an open triangle its two sides drawn as one stroke, a bar a stroke 1.4
-  #     times its length across the tip, each drawn by hand at 0.6 of the roughness, unbowed; a
-  #     filled triangle, a barb (notched 1.25 of its length back, so a kite) and a fishtail
-  #     (notched 0.35 back) each a polygon drawn once by hand at 0.6 of the roughness, unbowed,
-  #     filled solid in the arrow's colour; a dot a filled circle, not drawn by hand, its radius
-  #     0.45 of its length;
+  #     the straight distance from tail to tip between 0.07 and 0.2 inches, drawn as
+  #     `GigSketch.Heads` draws one;
   #   * a label is moved back from its tail by `label_gap` of the panel's width and height along
   #     each axis the arrow runs, the way its text was justified.
   #
   # Each arrow's shaft and heads are drawn in turn, so a later arrow lies over an earlier, and the
   # labels after them all, over every arrow.
 
-  alias Giggly.Drawing.{Circle, Line, Polygon, Translation}
-  alias GigSketch.Sketch
+  alias Giggly.Drawing.Translation
+  alias GigSketch.{Heads, Sketch}
 
   @enforce_keys [:arrows, :arrow, :sketch]
   defstruct @enforce_keys
@@ -44,14 +39,7 @@ defmodule GigSketch.Arrows do
 
   @shaft_places 40
   @auto_curvature 0.3
-  @head_share 0.22
-  @shortest_head 0.07 * 72
   @longest_head 0.2 * 72
-  @head_roughness 0.6
-  @barb_notch 1.25
-  @fishtail_notch 0.35
-  @dot_share 0.45
-  @bar_share 0.7
 
   defimpl Giggly.Drawing do
     def draw(drawing, size), do: GigSketch.Arrows.draw(drawing, size)
@@ -98,110 +86,27 @@ defmodule GigSketch.Arrows do
      (1 - time) ** 2 * from_y + 2 * (1 - time) * time * control_y + time ** 2 * to_y}
   end
 
-  defp line(points, arrow),
-    do: %Line{
-      points: points,
-      color: arrow.color,
-      opacity: arrow.opacity,
-      stroke_width: arrow.width
-    }
+  defp line(points, arrow), do: Heads.line(points, arrow)
 
   # The heads at each end the layer heads, the last's first.
   defp heads(tail, control, tip, arrow, drawing, size) do
     options = drawing.arrow
-    length = head_length(options.length, tail, tip)
-
-    head_sketch = %{
-      drawing.sketch
-      | roughness: drawing.sketch.roughness * @head_roughness,
-        bowing: 0
-    }
+    length = Heads.length(options.length, distance(tail, tip), @longest_head)
+    head_sketch = Heads.sketch(drawing.sketch)
 
     last = if options.ends in [:last, :both], do: [tip], else: []
     first = if options.ends in [:first, :both], do: [tail], else: []
 
     Enum.flat_map(last ++ first, fn end_point ->
       angle = direction(end_point, control)
-      head(options.head, end_point, angle, length, options.half_angle, arrow, head_sketch, size)
+      Heads.draw(options, end_point, angle, length, arrow, head_sketch, size)
     end)
   end
-
-  defp head_length(:auto, tail, tip),
-    do: (@head_share * distance(tail, tip)) |> min(@longest_head) |> max(@shortest_head)
-
-  defp head_length(length, _tail, _tip), do: length
 
   # The way the shaft points at its end: from the control, which sits on an end only where the
   # arrow has no length, and so no way to point.
   defp direction({end_x, end_y}, {control_x, control_y}),
     do: :math.atan2(end_y - control_y, end_x - control_x)
-
-  defp head(:dot, {x, y}, _angle, length, _half_angle, arrow, _sketch, _size) do
-    [
-      %Circle{
-        x: x,
-        y: y,
-        radius: @dot_share * length,
-        fill: arrow.color,
-        fill_opacity: arrow.opacity,
-        color: :none
-      }
-    ]
-  end
-
-  defp head(:bar, {x, y}, angle, length, _half_angle, arrow, sketch, size) do
-    across = {-:math.sin(angle) * @bar_share * length, :math.cos(angle) * @bar_share * length}
-    stroke = [moved({x, y}, across, -1), moved({x, y}, across, 1)]
-    Sketch.restyle(sketch, [line(stroke, arrow)], size)
-  end
-
-  defp head(:triangle_open, tip, angle, length, half_angle, arrow, sketch, size) do
-    {left, right} = sides(tip, angle, length, half_angle)
-    Sketch.restyle(sketch, [line([left, tip, right], arrow)], size)
-  end
-
-  defp head(:triangle_filled, tip, angle, length, half_angle, arrow, sketch, size) do
-    {left, right} = sides(tip, angle, length, half_angle)
-    filled([left, tip, right], arrow, sketch, size)
-  end
-
-  defp head(notched, tip, angle, length, half_angle, arrow, sketch, size) do
-    {left, right} = sides(tip, angle, length, half_angle)
-    notch = notch(notched) * length
-    back = moved(tip, {:math.cos(angle) * notch, :math.sin(angle) * notch}, -1)
-    filled([tip, left, back, right], arrow, sketch, size)
-  end
-
-  defp notch(:barb), do: @barb_notch
-  defp notch(:fishtail), do: @fishtail_notch
-
-  # The ends of a head's two sides, each `half_angle` either side of the shaft behind the tip.
-  defp sides(tip, angle, length, half_angle) do
-    {moved(
-       tip,
-       {:math.cos(angle - half_angle) * length, :math.sin(angle - half_angle) * length},
-       -1
-     ),
-     moved(
-       tip,
-       {:math.cos(angle + half_angle) * length, :math.sin(angle + half_angle) * length},
-       -1
-     )}
-  end
-
-  # A head filled solid in the arrow's colour inside its one outline stroke.
-  defp filled(points, arrow, sketch, size) do
-    polygon = %Polygon{
-      points: points,
-      fill: arrow.color,
-      fill_opacity: arrow.opacity,
-      color: arrow.color,
-      color_opacity: arrow.opacity,
-      stroke_width: arrow.width
-    }
-
-    Sketch.restyle(%{sketch | passes: 1, fill_style: :solid}, [polygon], size)
-  end
 
   defp label(:none, _gap, _size), do: []
 
@@ -209,8 +114,6 @@ defmodule GigSketch.Arrows do
     do: [
       %Translation{offset: {-across * gap * width, -up * gap * height}, primitives: primitives}
     ]
-
-  defp moved({x, y}, {across, up}, sign), do: {x + sign * across, y + sign * up}
 
   defp distance({from_x, from_y}, {to_x, to_y}),
     do: :math.sqrt((to_x - from_x) ** 2 + (to_y - from_y) ** 2)

@@ -73,7 +73,7 @@ defmodule GigSketch.AnnotateTest do
 
       assert error.message ==
                "GigSketch.annotate_sketch/3 draws with :point, :line, :path, :segment, :rect, " <>
-                 ":polygon, :circle, :ellipse, :arrow, got: :text"
+                 ":polygon, :circle, :ellipse, :arrow, :callout, got: :text"
     end
 
     test "its refusals name it" do
