@@ -129,6 +129,15 @@ defmodule GigSketch.LayersTest do
 
   defp giggly(name, plot, options), do: apply(Plot, :"geom_#{name}", [plot, options])
 
+  defp drawn(plot) do
+    plot
+    |> Giggly.to_svg()
+    |> IO.iodata_to_binary()
+  end
+
+  # How many shapes a drawing holds, its text aside.
+  defp shapes(svg), do: length(Regex.scan(~r/<(?!svg|g|text|tspan)[a-z]/, svg))
+
   describe "the layers' rows" do
     # But a dot plot's `width` binned along x, which nothing reads there, its boxes being its bins:
     # `geom_dotplot/3` sets 0.9 on every row, as R's `geom_dotplot()` hands `width` to its rows,
@@ -409,11 +418,13 @@ defmodule GigSketch.LayersTest do
   end
 
   describe "the drawing" do
-    test "each draws its marks by hand, unlike Giggly's own layer" do
+    # A hand draws each of a layer's shapes as one or more, so never fewer in all.
+    test "each draws its marks by hand, unlike Giggly's own layer, and leaves none out" do
       for {name, plot, options} <- layers() do
-        hand = name |> sketched(plot, options) |> Giggly.to_svg() |> IO.iodata_to_binary()
-        own = name |> giggly(plot, options) |> Giggly.to_svg() |> IO.iodata_to_binary()
+        hand = drawn(sketched(name, plot, options))
+        own = drawn(giggly(name, plot, options))
         assert {name, hand != own} == {name, true}
+        assert {name, shapes(hand) >= shapes(own)} == {name, true}
       end
     end
   end

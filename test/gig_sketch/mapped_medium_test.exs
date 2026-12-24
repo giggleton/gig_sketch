@@ -153,6 +153,26 @@ defmodule GigSketch.MappedMediumTest do
       assert drawn == svg(lines(%{medium: :who}))
     end
 
+    test "draw their lines in the groups' order, however many" do
+      numbers = Enum.to_list(1..40)
+
+      rows = %{
+        "x" => Enum.flat_map(numbers, fn _number -> [1, 2] end),
+        "y" => Enum.flat_map(numbers, fn number -> [number, number] end),
+        "line" => Enum.flat_map(numbers, fn number -> [number, number] end),
+        "tool" =>
+          Enum.flat_map(numbers, fn number -> List.duplicate(alternate_tool(number), 2) end)
+      }
+
+      plot =
+        rows
+        |> Plot.new(%{x: :x, y: :y, group: :line})
+        |> GigSketch.geom_sketch_line(%{medium: :tool})
+        |> Plot.scale_discrete_identity(:medium)
+
+      assert ribbons(unkeyed(plot)) == List.flatten(List.duplicate([1.0, 0.25, 0.25], 20))
+    end
+
     # Golden: ggsketch 2.0.0, one ink ribbon for a line whose medium changes along it.
     test "draw a line whose medium changes along it in its first row's" do
       plot = lines(%{medium: :who, group: {:constant, 1}})
@@ -325,7 +345,8 @@ defmodule GigSketch.MappedMediumTest do
           end
 
         assert {error.key, error.value} == {:media, media}
-        assert Exception.message(error) =~ inspect(media)
+        assert Exception.message(error) =~ "got: " <> inspect(media)
+        assert Exception.message(error) =~ ":fountain_pen"
       end
     end
 
@@ -388,6 +409,10 @@ defmodule GigSketch.MappedMediumTest do
       assert titles.(lines(%{medium: :who}, medium: :ink)) == 0
     end
   end
+
+  # Ink for an odd number, a marker for an even one.
+  defp alternate_tool(number) when rem(number, 2) == 1, do: "ink"
+  defp alternate_tool(_number), do: "marker"
 
   # Every third value from the first, then from the second, then from the third.
   defp shuffled(values) do
