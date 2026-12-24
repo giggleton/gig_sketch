@@ -16,7 +16,8 @@ defmodule GigSketch do
   `geom_sketch_mark_hull/3`), labels that move apart, where the project lists gig_repel
   (`geom_sketch_text_repel/3`, `geom_sketch_label_repel/3`), and summaries
   (`geom_sketch_boxplot/3`, `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and
-  `annotate_sketch/3` and `annotate_sketch_underline/2` draw annotations by hand. Each adds a
+  `annotate_sketch/3`, `annotate_sketch_underline/2` and `annotate_sketch_highlight/2` draw
+  annotations by hand. Each adds a
   layer to a `Giggly.Plot`, through `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind
   draws it and then by hand (a circle, an ellipse or a mark round a group, which Giggly draws none
   of, by hand alone), so it takes Giggly's own options for the marks (`fill:`, `alpha:`,
@@ -1449,6 +1450,32 @@ defmodule GigSketch do
   @spec annotate_sketch_underline(Plot.t(), keyword()) :: Plot.t()
   def annotate_sketch_underline(%Plot{} = plot, options) when is_list(options),
     do: GigSketch.SketchUnderline.annotate(plot, options)
+
+  @doc """
+  Highlights by hand: a stroke of a highlighter, wide and see-through, from each `x` and `y` to its
+  `xend` and `yend`, each one value or a list, one per highlight. Left out, `xend:` is `x` and
+  `yend:` is `y`, so a level highlight needs only `xend:`.
+
+  It lies over the layers added before it; add it before a layer to draw it beneath. It takes a
+  segment's looks and options (`alpha:`, `roughness:`, `bowing:`, `seed:`) beside its own, but no
+  `medium:`, which is the highlighter.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchHighlight.options())}
+
+      iex> svg =
+      ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.annotate_sketch_highlight(x: 1.5, xend: 2.5, y: 4.6, linewidth: 2)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "fill: #F7E017; fill-opacity: 0.12"
+      true
+  """
+  @spec annotate_sketch_highlight(Plot.t(), keyword()) :: Plot.t()
+  def annotate_sketch_highlight(%Plot{} = plot, options) when is_list(options),
+    do: GigSketch.SketchHighlight.annotate(plot, options)
 
   @doc """
   Draws everything but the marks on cream paper: fainter grid lines, grey text and ticks, a bold

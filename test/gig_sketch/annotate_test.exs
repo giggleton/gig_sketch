@@ -202,4 +202,80 @@ defmodule GigSketch.AnnotateTest do
              )
     end
   end
+
+  # ggsketch 2.0.0's `annotate_sketch_highlight()` (ggplot2 4.0.3, R 4.6.1), hl.R: a segment layer in
+  # the "highlighter", #f7e017 at 8 mm unless given.
+  describe "annotate_sketch_highlight/2" do
+    test "draws an annotation of segments in the highlighter, yellow and 8 mm" do
+      places = [x: [1, 2], xend: 3, y: [4, 5], yend: [5, 5]]
+
+      assert GigSketch.annotate_sketch_highlight(plot(), places) ==
+               Plot.annotate(
+                 plot(),
+                 GigSketch.SketchSegment,
+                 [
+                   function: "GigSketch.annotate_sketch_highlight/2",
+                   medium: :highlighter,
+                   linewidth: 8,
+                   colour: "#F7E017"
+                 ] ++ places
+               )
+    end
+
+    # Golden: one ribbon a highlight, 4.2 times 8 mm wide, 71.7 points, 0.1225 opaque; level where no
+    # yend: is given.
+    test "is a level ribbon where given no yend:" do
+      drawn =
+        plot()
+        |> GigSketch.annotate_sketch_highlight(x: 1, xend: 3, y: 4, roughness: 0)
+        |> svg()
+
+      assert [[_polygon, points]] =
+               Regex.scan(
+                 ~r/<polygon points='([^']+)'[^>]*fill: #F7E017; fill-opacity: 0.12/,
+                 drawn
+               )
+
+      heights =
+        for point <- String.split(points) do
+          [_x, y] = String.split(point, ",")
+          String.to_float(y)
+        end
+
+      assert_in_delta Enum.max(heights) - Enum.min(heights), 71.7, 2.2
+    end
+
+    test "takes a segment's looks and the hand's options, colour spelt either way" do
+      given = [x: 1, xend: 2, y: 3, linewidth: 3, alpha: 0.5, bowing: 2, seed: 5]
+
+      for {spelling, colour} <- [color: "red", colour: "blue"] do
+        options = [{spelling, colour} | given]
+
+        assert plot() |> GigSketch.annotate_sketch_highlight(options) |> svg() ==
+                 plot()
+                 |> GigSketch.annotate_sketch(:segment, [medium: :highlighter] ++ options)
+                 |> svg()
+      end
+    end
+
+    test "a medium, or neither end, is refused by its name" do
+      medium =
+        assert_raise ArgumentError, fn ->
+          GigSketch.annotate_sketch_highlight(plot(), x: 1, xend: 2, y: 3, medium: :marker)
+        end
+
+      assert medium.message ==
+               "GigSketch.annotate_sketch_highlight/2 draws in the highlighter, so it takes no medium:"
+
+      endless =
+        assert_raise ArgumentError, fn ->
+          GigSketch.annotate_sketch_highlight(plot(), x: 1, y: 3)
+        end
+
+      assert String.starts_with?(
+               endless.message,
+               "GigSketch.annotate_sketch_highlight/2 needs one of :xend, :yend"
+             )
+    end
+  end
 end

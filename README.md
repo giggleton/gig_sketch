@@ -53,8 +53,8 @@ The layers, each named for the Giggly function whose marks it draws:
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
-  circles, ellipses, arrows, callouts and brackets placed by values given in the call, each look one value or one per annotation, and
-  `annotate_sketch_underline/2`.
+  circles, ellipses, arrows, callouts and brackets placed by values given in the call, each look
+  one value or one per annotation, `annotate_sketch_underline/2` and `annotate_sketch_highlight/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
 and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
@@ -97,7 +97,8 @@ Where it differs:
 - `corner_radius:` outside 0 to 1 is refused; ggsketch takes it as the nearer end.
 - An annotation titles no axis; ggsketch's, built from its layer functions, titles an axis the
   plot's mapping leaves untitled. `annotate_sketch_underline/2` refuses `strokes: 0`, where
-  ggsketch draws one stroke.
+  ggsketch draws one stroke, and `annotate_sketch_highlight/2` needs only one of `xend:` and
+  `yend:`, where ggsketch needs both.
 - An arrow's `arrow_length:` is in millimetres, or `:auto`; ggsketch's is in inches. Its head is
   named by `arrow_head:` alone, ggsketch's `arrow_type` left out, its `"closed"` the
   `:triangle_filled` head. An annotated arrow is `annotate_sketch(plot, :arrow, ...)`; there is no
@@ -121,7 +122,5 @@ Where it differs:
   ggsketch counts it twice, so 0.5 draws it a quarter as opaque. At an alpha of 1 the two are alike.
   Its `arrow:` is drawn, where ggsketch leaves it out. A line whose colour or width changes along
   it is drawn in pieces, each a stroke of its own; ggsketch draws one, in the first row's.
-- Not yet: `medium`, pen pressure and `roughness` mapped from the data,
-  `annotate_sketch_highlight()`,
-  `theme_sketch()`'s `dark` and `paper`, and
-  ggsketch's layers of its own (pies, radar charts and the rest).
+- Not yet: `medium`, pen pressure and `roughness` mapped from the data, `theme_sketch()`'s `dark`
+  and `paper`, and ggsketch's layers of its own (pies, radar charts and the rest).

@@ -842,6 +842,18 @@ mtcars
 |> GigSketch.annotate_sketch_underline(x: 2.6, xend: 4.9, y: 31.8, strokes: 2)
 ```
 
+`GigSketch.annotate_sketch_highlight/2` draws a highlighter over the plot, or, added before a layer,
+under it. Its line is 8 mm wide unless given, which the highlighter draws about four times as wide,
+so a line of text wants less:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.annotate_sketch_highlight(x: 3.15, xend: 4.35, y: 33, linewidth: 2, roughness: 0.5)
+|> GigSketch.geom_sketch_point()
+|> Plot.annotate(:text, x: 3.75, y: 33, label: "the light cars go furthest")
+```
+
 ## The sketch theme
 
 `GigSketch.theme_sketch/2` puts the plot on cream paper, with fainter grid lines, grey text and
