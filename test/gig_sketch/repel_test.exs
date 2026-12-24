@@ -286,6 +286,21 @@ defmodule GigSketch.RepelTest do
       assert svg =~ ~r"<text [^>]*fill: #FF0000; fill-opacity: 0.50;[^>]*>two</text>"
     end
 
+    test "are opaque unless told" do
+      for layer <- [&text/2, &label/2],
+          {_points, style} <- shapes(drawn(layer, []), "polyline") do
+        assert style == "stroke-width: 0.85; stroke: #000000; fill: none;"
+      end
+    end
+
+    test "draw only the fill of a label whose colour is :none, and nothing of such text" do
+      labelled = drawn(&label/2, colour: :none)
+      assert Enum.count(shapes(labelled, "polygon")) == 4
+      assert shapes(labelled, "polyline") == []
+
+      assert shapes(drawn(&text/2, colour: :none), "polyline") == []
+    end
+
     test "keep a colour's own alpha where a label has none" do
       svg = drawn(&label/2, colour: "#FF000080")
       [{_points, border} | _outlines] = outlines(svg)
@@ -349,6 +364,17 @@ defmodule GigSketch.RepelTest do
       end
     end
 
+    test "draws a key missing its colour in none, and counts a missing size or width as 0" do
+      module = GigSketch.SketchLabelRepel
+      geom = [] |> NimbleOptions.validate!(module.options()) |> module.new()
+      key = %{color: nil, alpha: nil, size: 25.4, linewidth: 25.4, linetype: {}}
+
+      assert [%{color: :none, opacity: +0.0}] = module.draw_key(geom, key, nil)
+      assert module.key_size(geom, key, nil) == {144.0, 144.0}
+      assert module.key_size(geom, %{key | size: nil}, nil) == {72.0, 72.0}
+      assert module.key_size(geom, %{key | linewidth: :nan}, nil) == {72.0, 72.0}
+    end
+
     test "dashes text's keys as its leaders and a label's as its border" do
       dashed = [show_legend: true] ++ @flat
       [{_points, text} | _texts] = keyed(&text/2, [segment_linetype: :dashed] ++ dashed)
@@ -384,6 +410,16 @@ defmodule GigSketch.RepelTest do
           ] do
         assert_raise ArgumentError, ~r"GigSketch.#{function}.*label"s, fn ->
           plot |> layer.([]) |> Giggly.to_svg()
+        end
+      end
+    end
+
+    test "check each label's looks as text checks them" do
+      rows = Map.put(@notes, "turn", ["up", "up", "down", "down"])
+
+      for layer <- [&text/2, &label/2] do
+        assert_raise ArgumentError, ~r/angle is a number of degrees/, fn ->
+          drawn(layer, [], rows, %{angle: :turn})
         end
       end
     end
