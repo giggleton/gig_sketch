@@ -111,6 +111,42 @@ defmodule GigSketch.BracketTest do
       svg = @rows |> brackets(@flat) |> svg()
       assert_brackets(svg, @corners)
       assert_labels(svg, @labels)
+
+      assert Enum.all?(strokes(svg), fn {_points, style} -> style =~ "stroke-width: 1.07;" end)
+
+      assert Enum.all?(labels(svg), fn {_text, _place, style} ->
+               style =~ ~s(font-size: 11.04px; font-family: "Liberation Sans")
+             end)
+    end
+
+    # Golden: probe3.R's order.svg: the second bracket, drawn after the first's label, lies over it.
+    test "draws each bracket and then its label before the next bracket" do
+      rows = %{"xmin" => [1, 1], "xmax" => [3, 3], "y" => [2, 2.1], "label" => ["under", "over"]}
+
+      drawn =
+        ~r/<polyline [^>]*stroke: #000000|>(under|over)</
+        |> Regex.scan(rows |> brackets(@flat) |> svg())
+        |> Enum.map(fn
+          [_text, label] -> label
+          [_stroke] -> :bracket
+        end)
+
+      assert drawn == [:bracket, "under", :bracket, "over"]
+    end
+
+    test "takes a family and a group from its own mapping" do
+      svg =
+        @rows
+        |> Map.put("family", ["serif", "serif", "serif"])
+        |> Plot.new(@mapping)
+        |> GigSketch.geom_sketch_bracket(%{family: :family, group: :family}, @flat)
+        |> svg()
+
+      assert [_one, _two, _three] = drawn = labels(svg)
+
+      assert Enum.all?(drawn, fn {_text, _place, style} ->
+               style =~ ~r/font-family: [^;]*serif/ and not (style =~ "sans-serif")
+             end)
     end
 
     # Golden: probe1.R's set.svg, tip_length 0.1, label_vjust 1.5 and size 6.
@@ -170,13 +206,13 @@ defmodule GigSketch.BracketTest do
       assert_labels(svg, @labels)
     end
 
-    # Golden: probe1.R's missing.svg.
-    test "draws nothing for a row missing its xmin or its y, and no label for an empty one" do
+    # Golden: probe1.R's missing.svg and probe3.R's missing_xmax.svg.
+    test "draws nothing for a row missing its xmin, xmax or y, and no label for an empty one" do
       rows = %{
-        "xmin" => [1, nil, 1],
-        "xmax" => [2, 3, 2],
-        "y" => [3, 2, nil],
-        "label" => ["", "b", "c"]
+        "xmin" => [1, nil, 1, 1],
+        "xmax" => [2, 3, 2, nil],
+        "y" => [3, 2, nil, 2],
+        "label" => ["", "b", "c", "d"]
       }
 
       svg = rows |> brackets(@flat) |> svg()
@@ -218,7 +254,7 @@ defmodule GigSketch.BracketTest do
         "label" => ["no colour", "no width", "no line type", "all"],
         "colour" => [nil, "red", "red", "red"],
         "width" => [1, nil, 1, 1],
-        "type" => [:solid, :solid, nil, :solid]
+        "type" => [:solid, :dashed, nil, :solid]
       }
 
       mapping =
@@ -250,8 +286,11 @@ defmodule GigSketch.BracketTest do
     end
 
     test "draws as rough and as bowed as ggsketch's brackets unless told" do
-      told = @rows |> brackets(roughness: 0.8, bowing: 0.4, n_passes: 2, seed: 3) |> svg()
-      assert @rows |> brackets(seed: 3) |> svg() == told
+      plot = Plot.new(@rows, @mapping)
+      told = [roughness: 0.8, bowing: 0.4, n_passes: 2, seed: 1]
+
+      assert plot |> GigSketch.geom_sketch_bracket() |> svg() ==
+               plot |> GigSketch.geom_sketch_bracket(told) |> svg()
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), bracket/wander.R, 40 seeds each of a bracket
@@ -313,6 +352,31 @@ defmodule GigSketch.BracketTest do
         assert points |> Enum.take_every(2) |> Enum.zip_with(corners, &near?/2) |> Enum.all?()
       end)
     end
+
+    # Golden: probe3.R's key_looks.svg: labels of 6 mm and lines of 1.5 mm, dashed, at alpha 0.5: each
+    # key takes the bracket's looks, in a key as big either way as the label and the line together.
+    test "draws its keys in the brackets' looks, sized for their label and line" do
+      looks = [show_legend: true, size: 6, linewidth: 1.5, alpha: 0.5, linetype: :dashed]
+
+      keys =
+        @rows
+        |> brackets(looks ++ @flat, Map.put(@mapping, :color, {:factor, [:y]}))
+        |> svg()
+        |> strokes("stroke-dasharray: 17.07,17.07")
+        |> Enum.filter(fn {points, _style} -> length(points) == 7 end)
+
+      golden = [
+        {"#F8766D", [{670.82, 278.63}, {677.2, 277.57}, {681.45, 279.69}, {687.83, 278.63}]},
+        {"#00BFC4", [{670.82, 299.89}, {677.2, 298.83}, {681.45, 300.95}, {687.83, 299.89}]}
+      ]
+
+      assert length(keys) == 2
+
+      Enum.zip_with(keys, golden, fn {points, style}, {color, corners} ->
+        assert style =~ "stroke-width: 3.20; stroke: #{color}; stroke-opacity: 0.50;"
+        assert points |> Enum.take_every(2) |> Enum.zip_with(corners, &near?/2) |> Enum.all?()
+      end)
+    end
   end
 
   describe "annotate_sketch/3" do
@@ -335,6 +399,19 @@ defmodule GigSketch.BracketTest do
   end
 
   describe "refusals" do
+    test "refuses a plot that maps no xmin, xmax or y, naming what it needs" do
+      for needed <- [:xmin, :xmax, :y] do
+        assert_raise ArgumentError,
+                     ~r/^GigSketch.geom_sketch_bracket\/3 needs :#{needed},/,
+                     fn ->
+                       @rows
+                       |> Plot.new(Map.delete(@mapping, needed))
+                       |> GigSketch.geom_sketch_bracket()
+                       |> Giggly.to_svg()
+                     end
+      end
+    end
+
     test "refuses a tip length or label place that is not a number, and a look it does not take" do
       for option <- [:tip_length, :label_vjust] do
         assert_raise NimbleOptions.ValidationError, ~r/#{option}.*"far"/, fn ->
