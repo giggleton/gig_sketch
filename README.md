@@ -60,7 +60,7 @@ Each takes Giggly's options for its marks and its stat, and the hand's: `roughne
 and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
 polygons, functions, contours, 2D densities and quantile lines take `medium:`, what they are drawn
 with: `:pen`, `:ink`, `:fountain_pen`, `:ballpoint`, `:brush`, `:pencil`, `:charcoal`, `:pastel`,
-`:chalk`, `:marker`, `:highlighter` or `:crayon`. The filled ones take the fill's too:
+`:chalk`, `:marker`, `:highlighter`, `:crayon` or `:spray`. The filled ones take the fill's too:
 `fill_style:` (`:hachure`, `:cross_hatch`, `:dashed`, `:dots`, `:zigzag`, `:zigzag_line`,
 `:stipple`, `:pencil_shade`, `:scribble`, `:watercolor` or `:solid`), `hachure_angle:`, `hachure_gap:` and
 `fill_weight:`. Bars, histograms, rectangles and tiles take `corner_radius:`, from 0 to 1, each
@@ -121,7 +121,7 @@ Where it differs:
   ggsketch counts it twice, so 0.5 draws it a quarter as opaque. At an alpha of 1 the two are alike.
   Its `arrow:` is drawn, where ggsketch leaves it out. A line whose colour or width changes along
   it is drawn in pieces, each a stroke of its own; ggsketch draws one, in the first row's.
-- Not yet: `medium: :spray`, `medium`, pen pressure and `roughness` mapped from the data,
+- Not yet: `medium`, pen pressure and `roughness` mapped from the data,
   `annotate_sketch_highlight()`,
   `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts and the rest).

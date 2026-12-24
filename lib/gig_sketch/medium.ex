@@ -20,13 +20,14 @@ defmodule GigSketch.Medium do
   #     line's counts once.
   #
   # A line with no length is a dot as wide as its ribbon's middle, or, where the tips are square,
-  # nothing. The passes and dashes of the line do nothing, as in ggsketch; its arrow, which ggsketch
+  # nothing. Spray is no ribbon but dots round its stroke (`GigSketch.Spray`), each as opaque as the
+  # medium. The passes and dashes of the line do nothing, as in ggsketch; its arrow, which ggsketch
   # leaves out, is drawn by Giggly on a stub `@stub` points long at each end it heads, as opaque as
-  # the ribbons together.
+  # the ribbons together, or, in spray, as the line.
 
   alias Giggly.Drawing.{Circle, Line, Polygon, Segment}
   alias Giggly.Geom.Mark
-  alias GigSketch.Rough
+  alias GigSketch.{Rough, Spray}
 
   @longest_mitre 3
   @stub 0.1
@@ -68,7 +69,8 @@ defmodule GigSketch.Medium do
     ],
     crayon: [
       %{passes: 2, ends: 1.0, middle: 2.0, jitter: 0.35, opacity: 0.36, tip: :round}
-    ]
+    ],
+    spray: [%{passes: 1, opacity: 0.2025, tip: :dots}]
   ]
 
   @names Keyword.keys(@media)
@@ -85,6 +87,7 @@ defmodule GigSketch.Medium do
           | :marker
           | :highlighter
           | :crayon
+          | :spray
 
   @type hand :: %{
           required(:roughness) => number(),
@@ -125,7 +128,10 @@ defmodule GigSketch.Medium do
     {shapes ++ heads(line, hand.arrow, layers), random}
   end
 
-  # One ribbon along a stroke; a stroke with no length is a dot, or nothing.
+  # One ribbon along a stroke, or its dots; a stroke with no length is a dot, or nothing.
+  defp laid(%{tip: :dots} = spray, stroke, line, random),
+    do: Spray.draw(stroke, line, spray.opacity * line.opacity, random)
+
   defp laid(%{tip: :square}, [_only], _line, random), do: {[], random}
 
   defp laid(ribbon, [{x, y}], line, random) do
@@ -224,14 +230,20 @@ defmodule GigSketch.Medium do
 
   defp heads(line, arrow, layers) do
     {_ribbon, stroke} = List.last(layers)
-    clear = Enum.reduce(layers, 1.0, fn {ribbon, _}, clear -> clear * (1 - ribbon.opacity) end)
+    opacity = head_opacity(layers) * line.opacity
     places = Enum.dedup(stroke)
 
     # A line of no length has one place, so no end to head.
     for {ends, [tip, behind | _rest]} <- [first: places, last: Enum.reverse(places)],
         headed?(line, arrow, ends),
-        do: head(line, %{arrow | ends: ends}, tip, behind, (1 - clear) * line.opacity)
+        do: head(line, %{arrow | ends: ends}, tip, behind, opacity)
   end
+
+  # A head as faint as one of spray's dots would be lost among them.
+  defp head_opacity([{%{tip: :dots}, _stroke}]), do: 1.0
+
+  defp head_opacity(layers),
+    do: 1 - Enum.reduce(layers, 1.0, fn {ribbon, _}, clear -> clear * (1 - ribbon.opacity) end)
 
   defp headed?(line, arrow, ends) do
     heads =

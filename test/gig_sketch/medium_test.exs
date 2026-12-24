@@ -10,7 +10,7 @@ defmodule GigSketch.MediumTest do
 
   # Lines drawn in a medium but the pen (`GigSketch.Medium`). Goldens are ggsketch 2.0.0's (ggplot2
   # 4.0.3, R 4.6.1), shape.R, corner.R and limit.R, measured from its drawings; only a new ggsketch
-  # moves them.
+  # moves them. Spray, which is dots, is spray_test.exs's.
 
   @size {720.0, 576.0}
   @line %Line{
@@ -59,9 +59,9 @@ defmodule GigSketch.MediumTest do
   defp middle({from_x, from_y}, {to_x, to_y}), do: {(from_x + to_x) / 2, (from_y + to_y) / 2}
 
   describe "names/0" do
-    # Golden: `sketch_media()` less "pen", and "spray", which is dots.
-    test "is ggsketch's ribbon media in its order" do
-      assert Medium.names() == Enum.map(@media, fn {medium, _, _, _} -> medium end)
+    # Golden: `sketch_media()` less "pen"; its last is "spray", which is dots.
+    test "is ggsketch's media in its order" do
+      assert Medium.names() == Enum.map(@media, fn {medium, _, _, _} -> medium end) ++ [:spray]
     end
   end
 
@@ -410,11 +410,11 @@ defmodule GigSketch.MediumTest do
   # Golden: what each medium draws for a corner at roughness 1, from a fixed seed, moved by a change
   # to a calibration, a tip, a mitre or the random draws' order, and rewritten then
   # (`GigSketchTest.Snapshot`).
-  test "each medium's drawing is its snapshot" do
+  test "each ribbon medium's drawing is its snapshot" do
     line = %{@line | points: [{0.0, 0.0}, {72.0, 36.0}, {100.0, -20.0}], stroke_width: 2.0}
 
     drawn =
-      Enum.map(Medium.names(), fn medium ->
+      Enum.map(Medium.names() -- [:spray], fn medium ->
         {medium,
          Enum.map(draw(line, medium, roughness: 1), fn ribbon ->
            {ribbon.fill_opacity, ribbon.points}

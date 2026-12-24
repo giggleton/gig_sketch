@@ -170,7 +170,10 @@ defmodule GigSketch do
       nothing at its ends;
     * `:pencil`, `:charcoal`, `:pastel`, `:crayon` and `:chalk`, two or three faint strokes over
       one another, uneven along their edges, chalk's on a fainter dust;
-    * `:marker` and `:highlighter`, wide, even and see-through, cut square at the ends.
+    * `:marker` and `:highlighter`, wide, even and see-through, cut square at the ends;
+    * `:spray`, a cloud of faint dots, thickest on the line, most of them within three widths of it.
+      It is 220 dots to each inch of the line, each a circle in the SVG, some 25 KB an inch, so a
+      long line that rises and falls may come to a megabyte or more.
 
   Each but the pen is as wide as its kind is times `linewidth:`, and as opaque as its kind is times
   `alpha:`. It takes no notice of `n_passes:`, nor of a line type's dashes. A line whose colour or

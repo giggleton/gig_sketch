@@ -271,9 +271,9 @@ defmodule GigSketch.SketchGeom do
             "`:fountain_pen` or `:ballpoint`, one stroke; `:brush`, wide in the middle and " <>
             "drawn out to nothing at its ends; `:pencil`, `:charcoal`, `:pastel`, `:chalk` or " <>
             "`:crayon`, faint uneven strokes over one another; `:marker` or `:highlighter`, " <>
-            "wide, even and see-through. All but the pen draw each line `linewidth:` wide " <>
-            "times a width of their own, and take no notice of `n_passes:` or of a line type's " <>
-            "dashes."
+            "wide, even and see-through; `:spray`, a cloud of dots. All but the pen draw each " <>
+            "line `linewidth:` wide times a width of their own, and take no notice of " <>
+            "`n_passes:` or of a line type's dashes."
       ]
     ]
   end

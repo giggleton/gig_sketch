@@ -211,7 +211,8 @@ media = [
   :chalk,
   :marker,
   :highlighter,
-  :crayon
+  :crayon,
+  :spray
 ]
 
 places = for step <- 0..40, do: step / 4
@@ -230,15 +231,16 @@ media
 end)
 |> Plot.scale_y_continuous(
   name: :none,
-  breaks: Enum.to_list(1..11),
+  breaks: Enum.to_list(1..12),
   labels: Enum.map(media, &Atom.to_string/1)
 )
 ```
 
 A brush swells in the middle and thins to nothing at its ends; charcoal, pastel, chalk, pencil and
-crayon lay faint strokes over one another; a highlighter is wide and see-through, so it can be laid
-under another line. The wide ones suit a line of a few points: along one of hundreds, their edges
-fold over themselves at every turn.
+crayon lay faint strokes over one another; spray is a cloud of dots, 220 to each inch of the line, so
+a long line of it is a large drawing; a highlighter is wide and see-through, so it can be laid under
+another line. The wide strokes suit a line of a few points: along one of hundreds, their edges fold
+over themselves at every turn.
 
 ```elixir
 %{"week" => Enum.to_list(0..10), "sold" => [3, 4, 4, 6, 7, 9, 8, 6, 5, 5, 4]}

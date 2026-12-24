@@ -10,8 +10,9 @@ defmodule GigSketch.Sketch do
   #   * a line, a segment or an outline is `passes` strokes (`GigSketch.Rough`), each one stroke
   #     along the whole of it, a closed outline coming back near its start; a line's arrow is on
   #     the first stroke only;
-  #   * a line or a segment in a `medium` but `:pen` is that medium's ribbons (`GigSketch.Medium`),
-  #     whatever its passes and dashes, `arrow` its layer's arrow, whose heads it is given;
+  #   * a line or a segment in a `medium` but `:pen` is that medium's ribbons or dots
+  #     (`GigSketch.Medium`), whatever its passes and dashes, `arrow` its layer's arrow, whose heads
+  #     it is given;
   #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
   #     colour `fill_weight` points wide, steadier than an outline and straight at a roughness of

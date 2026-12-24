@@ -386,7 +386,7 @@ defmodule GigSketchTest do
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R and q2.R: these layers take
-    # `medium`; its other layers of lines ignore it, with a warning. Its "spray" is not ours yet.
+    # `medium`; its other layers of lines ignore it, with a warning.
     test "a layer of lines or paths takes medium:, and no other mark does" do
       points = Plot.new(%{"x" => [1.0, 2.0, 3.0], "y" => [2.0, 1.0, 3.0]}, %{x: :x, y: :y})
 
@@ -405,7 +405,7 @@ defmodule GigSketchTest do
             &GigSketch.geom_sketch_qq_line/2,
             &GigSketch.geom_sketch_quantile/2
           ] do
-        for medium <- [:pen, :brush, :highlighter],
+        for medium <- [:pen, :brush, :spray],
             do: assert(%Plot{} = add.(points, medium: medium))
 
         assert_raise NimbleOptions.ValidationError, ~r/:medium option.*got: :biro/, fn ->
@@ -455,6 +455,23 @@ defmodule GigSketchTest do
 
       assert plot |> GigSketch.geom_sketch_line() |> svg() ==
                plot |> GigSketch.geom_sketch_line(medium: :pen) |> svg()
+    end
+
+    # Level lines, their legend below them, are as long with a legend as without. A key's line is 0.8
+    # of its 17.28 points long, so 42 dots.
+    test "a legend's key is sprayed as its line is" do
+      plot =
+        %{"x" => [1, 2, 1, 2], "y" => [1, 1, 2, 2], "g" => ["a", "a", "b", "b"]}
+        |> Plot.new(%{x: :x, y: :y, color: :g})
+        |> Plot.theme(legend_position: :bottom)
+
+      dots = fn options ->
+        options = [medium: :spray, roughness: 0] ++ options
+        svg = plot |> GigSketch.geom_sketch_line(options) |> svg()
+        length(Regex.scan(~r/<circle [^>]*stroke: none; [^>]*fill-opacity: 0.20/, svg))
+      end
+
+      assert dots.([]) - dots.(show_legend: false) == 2 * 42
     end
 
     test "an annotated line, path or segment takes medium:" do
