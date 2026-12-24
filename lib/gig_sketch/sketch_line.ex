@@ -3,5 +3,5 @@ defmodule GigSketch.SketchLine do
 
   # Sketched lines: `Giggly.Geom.Line`'s, drawn by hand (`GigSketch.SketchGeom`).
 
-  use GigSketch.SketchGeom, delegate: Giggly.Geom.Line, kind: :stroked, roughness: 1
+  use GigSketch.SketchGeom, delegate: Giggly.Geom.Line, kind: :stroked, roughness: 1, media: true
 end

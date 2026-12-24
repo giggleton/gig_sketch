@@ -13,16 +13,17 @@ defmodule GigSketch.SketchGeom do
   # Its options are the delegate's, then `roughness:`, `bowing:`, `n_passes:` and `seed:`, as
   # ggsketch names them, a point's but `bowing:`, since its loops do not bow; and a filled geom's
   # `fill_style:`, `hachure_angle:`, `hachure_gap:` and `fill_weight:`, so Giggly's layer call
-  # refuses a fill option on a line or a point, naming the function; and, where the geom says it
-  # is `rounded:` (bars, rectangles, tiles), `corner_radius:`, as ggsketch takes it on those
-  # alone. A legend key is drawn with square corners, as ggsketch's are. `hachure_gap` is millimetres,
-  # as every length a layer takes is, `:auto` the sketch's own rule. Its looks default to
-  # ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a point's
-  # black, the delegate's for everything else.
+  # refuses a fill option on a line or a point, naming the function. Where the geom says it is
+  # `rounded:` (bars, rectangles, tiles) it takes `corner_radius:`, and where it says it takes
+  # `media:` (lines, paths, steps, segments and the rest that ggsketch takes a medium for),
+  # `medium:`. A legend key is drawn with square corners, as ggsketch's are. `hachure_gap` is
+  # millimetres, as every length a layer takes is, `:auto` the sketch's own rule. Its looks default
+  # to ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a
+  # point's black, the delegate's for everything else.
 
   alias Giggly.Drawing.Styled
   alias Giggly.Geom
-  alias GigSketch.Sketch
+  alias GigSketch.{Medium, Sketch}
 
   # What a sketched geom draws: filled marks, with an outline and a fill; stroked ones, lines and
   # paths; or points, loops round each.
@@ -37,6 +38,7 @@ defmodule GigSketch.SketchGeom do
     :roughness,
     :bowing,
     :n_passes,
+    :medium,
     :seed,
     :fill_style,
     :hachure_angle,
@@ -55,6 +57,7 @@ defmodule GigSketch.SketchGeom do
     # reach, so a sketched geom whose delegate's marks have one (a bar's, a violin's) says so.
     own_width = Keyword.get(options, :own_width, false)
     rounded = Keyword.get(options, :rounded, false)
+    media = Keyword.get(options, :media, false)
 
     quote do
       use Giggly.Geom
@@ -72,13 +75,13 @@ defmodule GigSketch.SketchGeom do
             unquote(kind),
             unquote(defaults),
             unquote(rounded)
-          )
+          ) ++ GigSketch.SketchGeom.medium_options(unquote(media))
 
       @impl Giggly.Geom
       def new(options) do
         %__MODULE__{
           delegate: GigSketch.SketchGeom.delegate(unquote(delegate), options),
-          sketch: GigSketch.SketchGeom.sketch(options)
+          sketch: GigSketch.SketchGeom.sketch(options, unquote(media))
         }
       end
 
@@ -253,6 +256,28 @@ defmodule GigSketch.SketchGeom do
     end
   end
 
+  # The option that says what a line is drawn with, where the geom takes one (`media:`).
+  @doc false
+  @spec medium_options(boolean()) :: keyword()
+  def medium_options(false), do: []
+
+  def medium_options(true) do
+    [
+      medium: [
+        type: {:in, [:pen | Medium.names()]},
+        default: :pen,
+        doc:
+          "What each line is drawn with: `:pen`, `n_passes:` thin strokes; `:ink`, " <>
+            "`:fountain_pen` or `:ballpoint`, one stroke; `:brush`, wide in the middle and " <>
+            "drawn out to nothing at its ends; `:pencil`, `:charcoal`, `:pastel`, `:chalk` or " <>
+            "`:crayon`, faint uneven strokes over one another; `:marker` or `:highlighter`, " <>
+            "wide, even and see-through. All but the pen draw each line `linewidth:` wide " <>
+            "times a width of their own, and take no notice of `n_passes:` or of a line type's " <>
+            "dashes."
+      ]
+    ]
+  end
+
   # The delegate, built from its own options among a call's.
   @doc false
   @spec delegate(module(), keyword()) :: Geom.t()
@@ -263,7 +288,16 @@ defmodule GigSketch.SketchGeom do
   # options leaves the fill at `GigSketch.Sketch`'s defaults, which its marks never draw.
   @doc false
   @spec sketch(keyword()) :: Sketch.t()
-  def sketch(options) do
+  def sketch(options), do: sketch(options, false)
+
+  # The same, and, where the geom takes a medium, its layer's arrow, which a medium's heads are
+  # made from (`GigSketch.Medium`).
+  @doc false
+  @spec sketch(keyword(), boolean()) :: Sketch.t()
+  def sketch(options, true),
+    do: %{sketch(options, false) | arrow: Keyword.get(options, :arrow, :none)}
+
+  def sketch(options, false) do
     fields =
       options
       |> Keyword.take(@sketch_options)

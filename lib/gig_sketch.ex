@@ -27,7 +27,11 @@ defmodule GigSketch do
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight; `bowing:`, how far it bows out across its middle, times its roughness; `n_passes:`,
   how many strokes draw each line; and `seed:`, the seed the strokes are drawn from, so the same
-  seed draws the same plot. Those that fill take the options of the fill: `fill_style:`, hatched
+  seed draws the same plot. Lines and paths (`geom_sketch_line/3`, `geom_sketch_path/3`,
+  `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_spoke/3`,
+  `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_contour/3`,
+  `geom_sketch_density_2d/3`, `geom_sketch_qq_line/3` and `geom_sketch_quantile/3`) take
+  `medium:`, what they are drawn with, described at `geom_sketch_line/3`. Those that fill take the options of the fill: `fill_style:`, hatched
   (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
   way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
@@ -156,6 +160,30 @@ defmodule GigSketch do
 
   It needs `:x` and `:y`, and takes the line's options, `orientation:`, `arrow:`, `lineend:`,
   `linejoin:` and `linemitre:`, and the hand's, beside Giggly's options for the marks.
+
+  `medium:` is what each line is drawn with:
+
+    * `:pen`, the default, `n_passes:` strokes `linewidth:` wide;
+    * `:ink`, `:fountain_pen` and `:ballpoint`, one stroke, the first two wider in the middle than
+      at the ends;
+    * `:brush`, one stroke about three times as wide as the line in its middle, drawn out to
+      nothing at its ends;
+    * `:pencil`, `:charcoal`, `:pastel`, `:crayon` and `:chalk`, two or three faint strokes over
+      one another, uneven along their edges, chalk's on a fainter dust;
+    * `:marker` and `:highlighter`, wide, even and see-through, cut square at the ends.
+
+  Each but the pen is as wide as its kind is times `linewidth:`, and as opaque as its kind is times
+  `alpha:`. It takes no notice of `n_passes:`, nor of a line type's dashes. A line whose colour or
+  width changes along it is drawn in pieces, each a stroke of its own.
+
+      iex> svg =
+      ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_line(medium: :highlighter, colour: "gold", linewidth: 2)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "fill: #FFD700; fill-opacity: 0.12"
+      true
   """
   @spec geom_sketch_line(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
   def geom_sketch_line(plot, mapping_or_options \\ %{}, options \\ [])

@@ -385,6 +385,91 @@ defmodule GigSketchTest do
       end
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R and q2.R: these layers take
+    # `medium`; its other layers of lines ignore it, with a warning. Its "spray" is not ours yet.
+    test "a layer of lines or paths takes medium:, and no other mark does" do
+      points = Plot.new(%{"x" => [1.0, 2.0, 3.0], "y" => [2.0, 1.0, 3.0]}, %{x: :x, y: :y})
+
+      for add <- [
+            &GigSketch.geom_sketch_line/2,
+            &GigSketch.geom_sketch_path/2,
+            &GigSketch.geom_sketch_step/2,
+            &GigSketch.geom_sketch_segment/2,
+            &GigSketch.geom_sketch_spoke/2,
+            &GigSketch.geom_sketch_freqpoly/2,
+            fn plot, options ->
+              GigSketch.geom_sketch_function(plot, [fun: &:math.sin/1] ++ options)
+            end,
+            &GigSketch.geom_sketch_contour/2,
+            &GigSketch.geom_sketch_density_2d/2,
+            &GigSketch.geom_sketch_qq_line/2,
+            &GigSketch.geom_sketch_quantile/2
+          ] do
+        for medium <- [:pen, :brush, :highlighter],
+            do: assert(%Plot{} = add.(points, medium: medium))
+
+        assert_raise NimbleOptions.ValidationError, ~r/:medium option.*got: :biro/, fn ->
+          add.(points, medium: :biro)
+        end
+      end
+
+      for add <- [
+            &GigSketch.geom_sketch_curve/2,
+            &GigSketch.geom_sketch_smooth/2,
+            &GigSketch.geom_sketch_abline/2,
+            &GigSketch.geom_sketch_hline/2,
+            &GigSketch.geom_sketch_vline/2,
+            &GigSketch.geom_sketch_rug/2,
+            &GigSketch.geom_sketch_errorbar/2,
+            &GigSketch.geom_sketch_linerange/2,
+            &GigSketch.geom_sketch_point/2,
+            &GigSketch.geom_sketch_area/2
+          ] do
+        assert_raise NimbleOptions.ValidationError, ~r/unknown options \[:medium\]/, fn ->
+          add.(points, medium: :ink)
+        end
+      end
+    end
+
+    # A pen's stroke is a line; a medium's a filled shape without an outline, and its opacity the
+    # medium's times the layer's: a pencil's 0.25 at an alpha of 0.4.
+    test "medium: draws a layer's lines and its legend's keys in it, the pen by default" do
+      plot =
+        Plot.new(
+          %{"x" => [1, 2, 1, 2], "y" => [1, 2, 2, 1], "g" => ["a", "a", "b", "b"]},
+          %{x: :x, y: :y, color: :g}
+        )
+
+      ribbons = fn options ->
+        svg = plot |> GigSketch.geom_sketch_line(options) |> svg()
+
+        length(
+          Regex.scan(~r/<polygon [^>]*stroke: none; fill: #[0-9A-F]{6}; fill-opacity: 0.10/, svg)
+        )
+      end
+
+      # Two lines and their two keys, three strokes each.
+      assert ribbons.(medium: :pencil, alpha: 0.4) == 12
+      assert ribbons.(medium: :pencil, alpha: 0.4, show_legend: false) == 6
+      assert ribbons.(alpha: 0.4) == 0
+
+      assert plot |> GigSketch.geom_sketch_line() |> svg() ==
+               plot |> GigSketch.geom_sketch_line(medium: :pen) |> svg()
+    end
+
+    test "an annotated line, path or segment takes medium:" do
+      plot = Plot.new(@groups, %{x: :x, y: :y})
+
+      for {name, places} <- [
+            line: [x: [1, 2], y: [1, 2]],
+            path: [x: [2, 1], y: [1, 2]],
+            segment: [x: 1, xend: 2, y: 1, yend: 2]
+          ] do
+        drawn = plot |> GigSketch.annotate_sketch(name, [medium: :brush, colour: "red"] ++ places)
+        assert svg(drawn) =~ ~r/<polygon [^>]*stroke: none; fill: #FF0000/
+      end
+    end
+
     test "refuses a mark without what its delegate needs, or with a width that is no number" do
       assert_raise ArgumentError, ~r/geom_sketch_point\/3 needs :y/, fn ->
         @groups |> Plot.new(%{x: :x}) |> GigSketch.geom_sketch_point() |> Giggly.layer_data()

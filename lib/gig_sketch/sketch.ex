@@ -10,6 +10,8 @@ defmodule GigSketch.Sketch do
   #   * a line, a segment or an outline is `passes` strokes (`GigSketch.Rough`), each one stroke
   #     along the whole of it, a closed outline coming back near its start; a line's arrow is on
   #     the first stroke only;
+  #   * a line or a segment in a `medium` but `:pen` is that medium's ribbons (`GigSketch.Medium`),
+  #     whatever its passes and dashes, `arrow` its layer's arrow, whose heads it is given;
   #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
   #     colour `fill_weight` points wide, steadier than an outline and straight at a roughness of
@@ -43,7 +45,7 @@ defmodule GigSketch.Sketch do
   # all wobble alike).
 
   alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
-  alias GigSketch.{Corners, Hachure, Oval, Rough}
+  alias GigSketch.{Corners, Hachure, Medium, Oval, Rough}
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
@@ -106,6 +108,8 @@ defmodule GigSketch.Sketch do
   defstruct roughness: 1,
             bowing: 1,
             passes: 2,
+            medium: :pen,
+            arrow: :none,
             seed: 1,
             fill_style: :hachure,
             hachure_angle: 45,
@@ -130,6 +134,8 @@ defmodule GigSketch.Sketch do
           roughness: number(),
           bowing: number(),
           passes: pos_integer(),
+          medium: :pen | Medium.t(),
+          arrow: Giggly.Geom.arrow() | :none,
           seed: integer(),
           fill_style: fill_style(),
           hachure_angle: number(),
@@ -148,6 +154,12 @@ defmodule GigSketch.Sketch do
 
     drawn
   end
+
+  defp sketched(%Line{} = line, %{medium: medium} = sketch, random) when medium != :pen,
+    do: Medium.draw(medium, line, line.points, sketch, random)
+
+  defp sketched(%Segment{} = segment, %{medium: medium} = sketch, random) when medium != :pen,
+    do: Medium.draw(medium, segment, [segment.from, segment.to], sketch, random)
 
   defp sketched(%Line{} = line, sketch, random) do
     {strokes, random} = Rough.path(line.points, settings(sketch), random)

@@ -8,5 +8,6 @@ defmodule GigSketch.SketchDensity2d do
     delegate: Giggly.Geom.Density2d,
     kind: :stroked,
     roughness: 0.7,
-    bowing: 0.5
+    bowing: 0.5,
+    media: true
 end

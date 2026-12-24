@@ -8,5 +8,6 @@ defmodule GigSketch.SketchQqLine do
     delegate: Giggly.Geom.Path,
     kind: :stroked,
     roughness: 0.6,
-    bowing: 0.5
+    bowing: 0.5,
+    media: true
 end

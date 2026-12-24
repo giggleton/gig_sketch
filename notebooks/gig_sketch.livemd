@@ -196,6 +196,57 @@ turns = for step <- 0..80, do: step / 8
 |> GigSketch.geom_sketch_path(colour: "steelblue", linewidth: 1)
 ```
 
+`medium:` says what a line is drawn with, the pen unless given. Here is each of the others along
+the same wave, each a layer of its own:
+
+```elixir
+media = [
+  :ink,
+  :fountain_pen,
+  :ballpoint,
+  :brush,
+  :pencil,
+  :charcoal,
+  :pastel,
+  :chalk,
+  :marker,
+  :highlighter,
+  :crayon
+]
+
+places = for step <- 0..40, do: step / 4
+
+wave = fn row ->
+  %{
+    "x" => places,
+    "y" => Enum.map(places, fn place -> row + 0.3 * :math.sin(place) end)
+  }
+end
+
+media
+|> Enum.with_index(1)
+|> Enum.reduce(Plot.new(wave.(1), %{x: :x, y: :y}), fn {medium, row}, plot ->
+  GigSketch.geom_sketch_path(plot, data: wave.(row), medium: medium, linewidth: 1)
+end)
+|> Plot.scale_y_continuous(
+  name: :none,
+  breaks: Enum.to_list(1..11),
+  labels: Enum.map(media, &Atom.to_string/1)
+)
+```
+
+A brush swells in the middle and thins to nothing at its ends; charcoal, pastel, chalk, pencil and
+crayon lay faint strokes over one another; a highlighter is wide and see-through, so it can be laid
+under another line. The wide ones suit a line of a few points: along one of hundreds, their edges
+fold over themselves at every turn.
+
+```elixir
+%{"week" => Enum.to_list(0..10), "sold" => [3, 4, 4, 6, 7, 9, 8, 6, 5, 5, 4]}
+|> Plot.new(%{x: :week, y: :sold})
+|> GigSketch.geom_sketch_line(medium: :highlighter, colour: "gold", linewidth: 3)
+|> GigSketch.geom_sketch_line(medium: :ink)
+```
+
 ## Points
 
 `GigSketch.geom_sketch_point/3` draws each point as loops in its colour:

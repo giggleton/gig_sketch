@@ -3,5 +3,9 @@ defmodule GigSketch.SketchSegment do
 
   # Sketched segments: `Giggly.Geom.Segment`'s, drawn by hand (`GigSketch.SketchGeom`).
 
-  use GigSketch.SketchGeom, delegate: Giggly.Geom.Segment, kind: :stroked, roughness: 1
+  use GigSketch.SketchGeom,
+    delegate: Giggly.Geom.Segment,
+    kind: :stroked,
+    roughness: 1,
+    media: true
 end

@@ -7,5 +7,6 @@ defmodule GigSketch.SketchContour do
     delegate: Giggly.Geom.Contour,
     kind: :stroked,
     roughness: 0.7,
-    bowing: 0.5
+    bowing: 0.5,
+    media: true
 end

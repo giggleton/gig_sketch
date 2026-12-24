@@ -7,5 +7,6 @@ defmodule GigSketch.SketchQuantile do
     delegate: Giggly.Geom.Quantile,
     kind: :stroked,
     roughness: 0.7,
-    bowing: 0.5
+    bowing: 0.5,
+    media: true
 end
