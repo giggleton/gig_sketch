@@ -261,6 +261,17 @@ over themselves at every turn.
 |> GigSketch.geom_sketch_line(medium: :ink)
 ```
 
+Mapped to a column, `medium` draws each group's line in a medium of its own, and its legend shows
+which is whose. `GigSketch.scale_medium_discrete/2` says which media are handed out, in order; it
+hands out the twelve above unless told otherwise:
+
+```elixir
+mpg
+|> Plot.new(%{x: :hwy})
+|> GigSketch.geom_sketch_freqpoly(%{medium: :drv}, binwidth: 4, linewidth: 1)
+|> GigSketch.scale_medium_discrete(name: "Drive", media: [:ink, :charcoal, :highlighter])
+```
+
 ## Points
 
 `GigSketch.geom_sketch_point/3` draws each point as loops in its colour:

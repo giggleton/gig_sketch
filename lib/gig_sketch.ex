@@ -28,12 +28,13 @@ defmodule GigSketch do
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight, which bars, rectangles, tiles, points, segments, spokes, circles and ellipses may map
   from the data instead (`scale_roughness_continuous/2`); `bowing:`, how far it bows out across
-  its middle, times its roughness; `n_passes:`, how many strokes draw each line; and `seed:`, the seed the strokes are drawn from, so the same
-  seed draws the same plot. Lines and paths (`geom_sketch_line/3`, `geom_sketch_path/3`,
+  its middle, times its roughness; `n_passes:`, how many strokes draw each line; and `seed:`, the
+  seed the strokes are drawn from, so the same seed draws the same plot. Lines and paths (`geom_sketch_line/3`, `geom_sketch_path/3`,
   `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_spoke/3`,
   `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_contour/3`,
   `geom_sketch_density_2d/3`, `geom_sketch_qq_line/3` and `geom_sketch_quantile/3`) take
-  `medium:`, what they are drawn with, described at `geom_sketch_line/3`. Those that fill take the options of the fill: `fill_style:`, hatched
+  `medium:`, what they are drawn with, described at `geom_sketch_line/3`, or may map `medium` from
+  the data (`scale_medium_discrete/2`). Those that fill take the options of the fill: `fill_style:`, hatched
   (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
   way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
@@ -179,7 +180,8 @@ defmodule GigSketch do
 
   Each but the pen is as wide as its kind is times `linewidth:`, and as opaque as its kind is times
   `alpha:`. It takes no notice of `n_passes:`, nor of a line type's dashes. A line whose colour or
-  width changes along it is drawn in pieces, each a stroke of its own.
+  width changes along it is drawn in pieces, each a stroke of its own. Mapped to a column, `medium`
+  draws each group's line in a medium of its own (`scale_medium_discrete/2`).
 
       iex> svg =
       ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
@@ -1415,6 +1417,50 @@ defmodule GigSketch do
     Plot.continuous_scale(plot, :roughness, scale)
   end
 
+  @doc """
+  Gives the plot a discrete scale of `medium`, replacing any it had: the lines of a layer whose
+  mapping gives a column for `medium` are each drawn with the medium the scale hands their value,
+  one of `media:` for each in order, as `geom_sketch_line/3` describes them. Its legend draws each
+  key in its medium.
+
+  The layers that take `medium:` take a mapped `medium`: `geom_sketch_line/3`,
+  `geom_sketch_path/3`, `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_spoke/3`,
+  `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_contour/3`,
+  `geom_sketch_density_2d/3`, `geom_sketch_qq_line/3` and `geom_sketch_quantile/3`. A plot that
+  maps one takes this scale at its defaults unless given another. A mapped `medium` splits a
+  layer's rows into lines as a mapped colour does; a line whose `medium` changes along it, its
+  `group` mapped to something else, is drawn in its first row's. A layer given `medium:` draws
+  every line so, whatever is mapped.
+
+      iex> svg =
+      ...>   %{"x" => [1, 2, 1, 2], "y" => [3, 5, 2, 4], "who" => ["Ada", "Ada", "Bo", "Bo"]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_line(%{medium: :who})
+      ...>   |> GigSketch.scale_medium_discrete(media: [:ink, :highlighter])
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "fill-opacity: 0.12"
+      true
+
+  It takes a column of text, booleans or a factor of as many values as it has media, twelve
+  unless given; more are refused when the plot is run. `Giggly.Plot.scale_discrete_manual/3` gives
+  each value its medium by name, and `Giggly.Plot.scale_discrete_identity/3` draws a column of
+  media's names as they are. A line whose value is missing or outside the limits is refused when
+  the plot is drawn unless `na_value:` gives its medium.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.MappedMedium.scale_schema())}
+
+  And every option of `Giggly.Plot.discrete_scale/3` but `palette:`, which `media:` gives: `name:`,
+  `breaks:`, `labels:`, `limits:`, `na_value:`, `guide:` and the rest.
+  """
+  @spec scale_medium_discrete(Plot.t(), keyword()) :: Plot.t()
+  def scale_medium_discrete(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.MappedMedium.scale(options, "GigSketch.scale_medium_discrete/2")
+    Plot.discrete_scale(plot, :medium, scale)
+  end
+
   @annotation_geoms [
     point: GigSketch.SketchPoint,
     line: GigSketch.SketchLine,
@@ -1631,8 +1677,23 @@ defmodule GigSketch do
 
   # The layer, through `Giggly.Plot.layer/3`: its stat the function's own unless `stat:` names
   # another, as each of ggsketch's layer functions takes `stat` with its own as the default.
+  # A look of the hand's the call sets is unmapped, the plot's mapping of it too, as ggplot2 and
+  # Giggly unmap a look of theirs, so it neither splits the layer's groups nor draws a legend.
   defp layer(plot, mapping, options, {stat, geom}, function) do
     options = Keyword.put_new(options, :stat, stat)
-    Plot.layer(plot, mapping, [geom: geom, function: function] ++ options)
+
+    set =
+      options
+      |> Keyword.take(mapped_looks(geom))
+      |> Map.new(fn {look, _value} -> {look, :none} end)
+
+    Plot.layer(plot, Map.merge(mapping, set), [geom: geom, function: function] ++ options)
+  end
+
+  # The hand's looks a geom's rows may map, for a geom that says it has any.
+  defp mapped_looks(geom) do
+    if Code.ensure_loaded?(geom) and function_exported?(geom, :mapped_looks, 0),
+      do: geom.mapped_looks(),
+      else: []
   end
 end

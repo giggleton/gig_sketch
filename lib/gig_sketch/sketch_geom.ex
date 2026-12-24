@@ -17,8 +17,11 @@ defmodule GigSketch.SketchGeom do
   # `rounded:` (bars, rectangles, tiles) it takes `corner_radius:`, and where it says it takes
   # `media:` (lines, paths, steps, segments and the rest that ggsketch takes a medium for),
   # `medium:`. Where it says it maps `roughness` (`maps: [:roughness]`), each mark is drawn as rough
-  # as its row says (`GigSketch.Roughness`), each run of rows alike in it handed to the delegate
-  # and drawn apart, in the rows' order, and each legend key as rough as the key's value.
+  # as its row says (`GigSketch.Roughness`), and where it takes a medium, each line in the medium
+  # its rows say (`GigSketch.MappedMedium`): each run of marks alike in both is handed to the
+  # delegate and drawn apart, in the order the delegate draws them, and each legend key as its own
+  # values say. A look set for the layer is every mark's: `GigSketch`'s layer functions unmap it, and
+  # each row's is then the layer's own (`default_looks/2`).
   # A legend key is drawn with square corners, as ggsketch's are. `hachure_gap` is
   # millimetres, as every length a layer takes is, `:auto` the sketch's own rule. Its looks default
   # to ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a
@@ -28,11 +31,14 @@ defmodule GigSketch.SketchGeom do
   alias Giggly.Drawing.Styled
   alias Giggly.Geom
   alias Giggly.Geom.Context
-  alias GigSketch.{Medium, Roughness, Sketch}
+  alias GigSketch.{MappedMedium, Medium, Roughness, Sketch}
 
   # What a sketched geom draws: filled marks, with an outline and a fill; stroked ones, lines and
   # paths; or points, loops round each.
   @type kind :: :filled | :stroked | :point
+
+  # The hand's looks a geom's marks may each take from its row.
+  @type look :: :roughness | :medium
 
   # A line width in millimetres as Giggly writes it in points, and a length in millimetres in
   # points.
@@ -63,18 +69,17 @@ defmodule GigSketch.SketchGeom do
     own_width = Keyword.get(options, :own_width, false)
     rounded = Keyword.get(options, :rounded, false)
     media = Keyword.get(options, :media, false)
-    maps = Keyword.get(options, :maps, [])
+    looks_mapped = Keyword.get(options, :maps, []) ++ if(media, do: [:medium], else: [])
 
     quote do
       use Giggly.Geom
 
-      @enforce_keys [:delegate, :sketch, :by_row]
+      @enforce_keys [:delegate, :sketch]
       defstruct @enforce_keys
 
       @opaque t :: %__MODULE__{
                 delegate: Giggly.Geom.t(),
-                sketch: GigSketch.Sketch.t(),
-                by_row: boolean()
+                sketch: GigSketch.Sketch.t()
               }
 
       @impl Giggly.Geom
@@ -84,21 +89,21 @@ defmodule GigSketch.SketchGeom do
             unquote(delegate),
             unquote(kind),
             unquote(defaults),
-            unquote(rounded),
-            unquote(maps)
+            unquote(rounded)
           ) ++ GigSketch.SketchGeom.medium_options(unquote(media))
 
       @impl Giggly.Geom
       def new(options) do
         %__MODULE__{
           delegate: GigSketch.SketchGeom.delegate(unquote(delegate), options),
-          sketch:
-            options
-            |> Keyword.put_new(:roughness, unquote(Keyword.fetch!(defaults, :roughness)))
-            |> GigSketch.SketchGeom.sketch(unquote(media)),
-          by_row: unquote(maps) != [] and GigSketch.Roughness.by_row?(options)
+          sketch: GigSketch.SketchGeom.sketch(options, unquote(media))
         }
       end
+
+      # The hand's looks its rows may map, which its layer function unmaps where a call sets one.
+      @doc false
+      @spec mapped_looks() :: [GigSketch.SketchGeom.look()]
+      def mapped_looks, do: unquote(looks_mapped)
 
       @impl Giggly.Geom
       def option_conflicts(options),
@@ -109,10 +114,10 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def accepted_aesthetics(geom),
-        do: unquote(delegate).accepted_aesthetics(geom.delegate) ++ unquote(maps)
+        do: unquote(delegate).accepted_aesthetics(geom.delegate) ++ mapped_looks()
 
       @impl Giggly.Geom
-      def default_scales(_geom), do: GigSketch.SketchGeom.default_scales(unquote(maps))
+      def default_scales(_geom), do: GigSketch.SketchGeom.default_scales(mapped_looks())
 
       @impl Giggly.Geom
       def required_aesthetics(geom), do: unquote(delegate).required_aesthetics(geom.delegate)
@@ -131,7 +136,7 @@ defmodule GigSketch.SketchGeom do
             element,
             unquote(kind),
             unquote(looks)
-          ) ++ GigSketch.SketchGeom.default_roughness(geom, unquote(maps))
+          ) ++ GigSketch.SketchGeom.default_looks(geom, mapped_looks())
 
       @impl Giggly.Geom
       def row_defaults(geom, frame, element),
@@ -142,7 +147,7 @@ defmodule GigSketch.SketchGeom do
             element,
             unquote(kind),
             unquote(looks)
-          ) ++ GigSketch.SketchGeom.row_roughness(geom, frame, unquote(maps))
+          ) ++ GigSketch.SketchGeom.row_looks(geom, frame, mapped_looks())
 
       @impl Giggly.Geom
       def setup_params(geom, frame),
@@ -154,14 +159,16 @@ defmodule GigSketch.SketchGeom do
 
       @impl Giggly.Geom
       def draw_panel(geom, frame, context),
-        do: GigSketch.SketchGeom.draw_panel(geom, frame, context)
+        do: GigSketch.SketchGeom.draw_panel(geom, frame, context, mapped_looks())
 
       @impl Giggly.Geom
       def draw_key(geom, key, context),
         do:
           GigSketch.SketchGeom.styled(
             Giggly.Geom.draw_key(geom.delegate, key, context),
-            geom |> GigSketch.SketchGeom.keyed(key) |> GigSketch.SketchGeom.squared()
+            geom
+            |> GigSketch.SketchGeom.keyed(key, mapped_looks())
+            |> GigSketch.SketchGeom.squared()
           )
 
       @impl Giggly.Geom
@@ -172,27 +179,26 @@ defmodule GigSketch.SketchGeom do
     end
   end
 
-  # The options a sketched geom takes: its delegate's, then the hand's (`hand_options/4`).
+  # The options a sketched geom takes: its delegate's, then the hand's (`hand_options/3`).
   @doc false
-  @spec options(module(), kind(), keyword(), boolean(), [:roughness]) :: keyword()
-  def options(delegate, kind, defaults, rounded, maps),
-    do: delegate.options() ++ hand_options(kind, defaults, rounded, maps)
+  @spec options(module(), kind(), keyword(), boolean()) :: keyword()
+  def options(delegate, kind, defaults, rounded),
+    do: delegate.options() ++ hand_options(kind, defaults, rounded)
 
   # The options of the hand: the sketch's, its fill's where its marks are filled; a point's loops
   # do not bow, so it takes no `bowing:`, nor does an oval's (`GigSketch.SketchOval`), filled
   # loops. `defaults` gives the geom's own roughness, and its bowing and fill style where they are
   # not ggsketch's usual 1 and `:hachure`, as ggsketch's layers each take their own; `rounded`
-  # adds `corner_radius:`. A roughness the rows may map (`maps`) is given no default here, so a
-  # layer's own is told from none given; `new/1` puts the geom's in.
+  # adds `corner_radius:`.
   @doc false
   @spec hand_options(kind() | :oval, keyword(), boolean()) :: keyword()
-  def hand_options(kind, defaults, rounded), do: hand_options(kind, defaults, rounded, [])
-
-  @doc false
-  @spec hand_options(kind() | :oval, keyword(), boolean(), [:roughness]) :: keyword()
-  def hand_options(kind, defaults, rounded, maps) do
+  def hand_options(kind, defaults, rounded) do
     sketch = [
-      roughness: roughness_option(Keyword.fetch!(defaults, :roughness), maps),
+      roughness: [
+        type: {:custom, __MODULE__, :validate_non_negative, []},
+        default: Keyword.fetch!(defaults, :roughness),
+        doc: "How rough each stroke is, 0 or more: 0 draws it straight."
+      ],
       bowing: [
         type: {:custom, __MODULE__, :validate_non_negative, []},
         default: Keyword.get(defaults, :bowing, 1),
@@ -273,23 +279,6 @@ defmodule GigSketch.SketchGeom do
       {:point, false} -> Keyword.delete(sketch, :bowing)
       {:oval, false} -> Keyword.delete(sketch, :bowing) ++ fill
     end
-  end
-
-  defp roughness_option(default, []) do
-    [
-      type: {:custom, __MODULE__, :validate_non_negative, []},
-      default: default,
-      doc: "How rough each stroke is, 0 or more: 0 draws it straight."
-    ]
-  end
-
-  defp roughness_option(default, [:roughness]) do
-    [
-      type: {:custom, __MODULE__, :validate_non_negative, []},
-      doc:
-        "How rough each stroke of every mark is, 0 or more, whatever is mapped: 0 draws it " <>
-          "straight. When not given, each mark's is its mapped `roughness`, or #{default}."
-    ]
   end
 
   # The option that says what a line is drawn with, where the geom takes one (`media:`).
@@ -388,62 +377,93 @@ defmodule GigSketch.SketchGeom do
   defp sketched_looks(_kind, :sketch), do: [color: "#000000"]
   defp sketched_looks(_kind, looks), do: looks
 
-  # The scale a mapped roughness takes, where the geom maps one.
+  # The scale each look a geom maps takes by default.
   @doc false
-  @spec default_scales([:roughness]) :: map()
-  def default_scales([]), do: %{}
-  def default_scales([:roughness]), do: Roughness.default_scales()
+  @spec default_scales([look()]) :: map()
+  def default_scales(looks) do
+    scales = Map.merge(Roughness.default_scales(), MappedMedium.default_scales())
+    Map.take(scales, looks)
+  end
 
-  # The layer's own roughness as the default of an aesthetic, where the geom maps one, for all its
-  # rows and keys, or for each of `frame`'s rows.
+  # The layer's own value of each look its geom maps, as the aesthetic's default, for all its rows
+  # and keys, or for each of `frame`'s rows.
   @doc false
-  @spec default_roughness(%{sketch: Sketch.t()}, [:roughness]) :: keyword()
-  def default_roughness(_geom, []), do: []
-  def default_roughness(geom, [:roughness]), do: [roughness: geom.sketch.roughness]
+  @spec default_looks(%{sketch: Sketch.t()}, [look()]) :: keyword()
+  def default_looks(geom, looks),
+    do: Enum.map(looks, fn look -> {look, Map.fetch!(geom.sketch, look)} end)
 
   @doc false
-  @spec row_roughness(%{sketch: Sketch.t()}, DataFrame.t(), [:roughness]) :: [{atom(), list()}]
-  def row_roughness(geom, frame, maps) do
+  @spec row_looks(%{sketch: Sketch.t()}, DataFrame.t(), [look()]) :: [{atom(), list()}]
+  def row_looks(geom, frame, looks) do
     rows = DataFrame.row_count(frame)
 
     geom
-    |> default_roughness(maps)
-    |> Enum.map(fn {aesthetic, value} -> {aesthetic, List.duplicate(value, rows)} end)
+    |> default_looks(looks)
+    |> Enum.map(fn {look, value} -> {look, List.duplicate(value, rows)} end)
   end
 
-  # A panel's rows as the delegate draws them, handed to the sketch; where each mark is as rough as
-  # its row says, each run of rows of one roughness on its own, so the marks keep their order. A
-  # run the delegate draws nothing for, its places missing, may be missing its roughness too.
+  # A panel's rows as the delegate draws them, handed to the sketch; where the geom maps a look,
+  # each run of marks alike in it on its own. A run the delegate draws nothing for, its places
+  # missing, may be missing its looks too.
   @doc false
-  @spec draw_panel(struct(), DataFrame.t(), Context.t()) :: [Styled.t()]
-  def draw_panel(%{by_row: false} = geom, frame, context) do
+  @spec draw_panel(struct(), DataFrame.t(), Context.t(), [look()]) :: [Styled.t()]
+  def draw_panel(geom, frame, context, []) do
     geom.delegate
     |> Geom.draw_panel(frame, context)
     |> styled(geom)
   end
 
-  def draw_panel(geom, frame, context) do
+  def draw_panel(geom, frame, context, looks) do
     frame
-    |> DataFrame.pull(:roughness)
-    |> Enum.with_index()
-    |> Enum.chunk_by(fn {roughness, _row} -> roughness end)
-    |> Enum.flat_map(fn [{roughness, _row} | _rest] = run ->
-      rows = Enum.map(run, fn {_roughness, row} -> row end)
+    |> marks(looks)
+    |> Enum.chunk_by(fn {values, _rows} -> values end)
+    |> Enum.flat_map(fn [{values, _rows} | _rest] = run ->
+      rows = Enum.flat_map(run, fn {_values, rows} -> rows end)
 
       case Geom.draw_panel(geom.delegate, DataFrame.slice(frame, rows), context) do
         [] -> []
-        drawn -> styled(drawn, %{sketch: Roughness.roughen(geom.sketch, roughness)})
+        drawn -> styled(drawn, %{sketch: with_looks(geom.sketch, looks, values)})
       end
     end)
   end
 
-  # The geom as rough as a legend's key says, where its marks are as rough as their rows say.
-  @doc false
-  @spec keyed(struct(), map()) :: struct()
-  def keyed(%{by_row: false} = geom, _key), do: geom
+  # Each of a panel's marks, its looks' values and its rows' places in the frame, in the order the
+  # delegate draws them. A geom that maps `roughness` draws a mark a row; one that maps `medium`
+  # alone draws a line a group, in the groups' order, in its first row's medium, as ggsketch does.
+  defp marks(frame, [:medium]) do
+    [DataFrame.pull(frame, :group), DataFrame.pull(frame, :medium)]
+    |> Enum.zip()
+    |> Enum.with_index()
+    |> Enum.group_by(fn {{group, _medium}, _row} -> group end)
+    |> Enum.sort_by(fn {group, _rows} -> group end)
+    |> Enum.map(fn {_group, [{{_first, medium}, _row} | _rest] = rows} ->
+      {[medium], Enum.map(rows, fn {_group_and_medium, row} -> row end)}
+    end)
+  end
 
-  def keyed(geom, key),
-    do: %{geom | sketch: Roughness.roughen(geom.sketch, Map.fetch!(key, :roughness))}
+  defp marks(frame, looks) do
+    looks
+    |> Enum.map(fn look -> DataFrame.pull(frame, look) end)
+    |> Enum.zip_with(fn values -> values end)
+    |> Enum.with_index(fn values, row -> {values, [row]} end)
+  end
+
+  # The geom with the looks a legend's key says.
+  @doc false
+  @spec keyed(struct(), map(), [look()]) :: struct()
+  def keyed(geom, key, looks) do
+    values = Enum.map(looks, fn look -> Map.fetch!(key, look) end)
+    %{geom | sketch: with_looks(geom.sketch, looks, values)}
+  end
+
+  defp with_looks(sketch, looks, values) do
+    looks
+    |> Enum.zip(values)
+    |> Enum.reduce(sketch, fn
+      {:roughness, roughness}, sketch -> Roughness.roughen(sketch, roughness)
+      {:medium, medium}, sketch -> MappedMedium.drawn_in(sketch, medium)
+    end)
+  end
 
   # What the delegate drew, handed to the geom's sketch to be drawn by hand; none draws nothing.
   @doc false

@@ -7,8 +7,8 @@ defmodule GigSketch.Roughness do
   #
   # Their rows hold a `roughness` column: the mapped one, scaled, or the layer's own roughness in
   # every row, so a layer that maps none is drawn as one of one roughness. A layer given
-  # `roughness:` draws every mark so, whatever is mapped (`by_row?/1`), as a look set for a layer
-  # is every mark's, in ggplot2 and Giggly alike.
+  # `roughness:` draws every mark so, whatever is mapped, as a look set for a layer is every
+  # mark's, in ggplot2 and Giggly alike: its layer function unmaps it.
   #
   # A mark whose roughness is missing or is no number of 0 or more is refused: ggsketch fails on a
   # missing one or a text one with an error of R's own, and draws one below 0, which its layers'
@@ -50,12 +50,6 @@ defmodule GigSketch.Roughness do
   @doc false
   @spec default_scales() :: %{roughness: keyword()}
   def default_scales, do: %{roughness: [continuous: [palette: {:rescale, @range}, guide: :none]]}
-
-  # Whether a layer given `options` draws each mark as rough as its row says: unless it is given a
-  # roughness of its own, its option having no default to be taken for one.
-  @doc false
-  @spec by_row?(keyword()) :: boolean()
-  def by_row?(options), do: not Keyword.has_key?(options, :roughness)
 
   # The sketch as rough as a row or a legend's key says.
   @doc false

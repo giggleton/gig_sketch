@@ -59,9 +59,11 @@ The layers, each named for the Giggly function whose marks it draws:
 Bars, histograms, rectangles, tiles, points, segments, spokes, circles and ellipses may map
 `roughness` from the data, each mark drawn as rough as its value, from 0.01 to 0.75 unless
 `scale_roughness_continuous/2` says otherwise; it draws no legend unless its `guide:` asks for one.
+The layers that take `medium:` may map `medium`, each group's line drawn with a medium of its own,
+as `scale_medium_discrete/2` hands them out, and each legend key too.
 
-Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
-and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
+Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`,
+`n_passes:` and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
 polygons, functions, contours, 2D densities and quantile lines take `medium:`, what they are drawn
 with: `:pen`, `:ink`, `:fountain_pen`, `:ballpoint`, `:brush`, `:pencil`, `:charcoal`, `:pastel`,
 `:chalk`, `:marker`, `:highlighter`, `:crayon` or `:spray`. The filled ones take the fill's too:
@@ -131,5 +133,10 @@ Where it differs:
   value; ggsketch's keys are all alike. A mark whose roughness is missing is refused with what to
   do about it, `na_value:`, where ggsketch stops with an error of R's; so is one below 0, which
   ggsketch draws. Its second name for the scale, `scale_roughness()`, is left out.
-- Not yet: `medium` and pen pressure mapped from the data, `theme_sketch()`'s `dark` and `paper`,
-  and ggsketch's layers of its own (pies, radar charts and the rest).
+- A mapped `medium` draws a legend, each key in its medium. ggsketch's documentation gives it one,
+  but it draws none unless a colour is mapped alike, and then its keys are all alike. More values
+  than media are refused; ggsketch hands the media out again, with a warning. `media:` is a list in
+  order; to name each value's medium, as R's named `media` does, use
+  `Giggly.Plot.scale_discrete_manual/3`.
+- Not yet: pen pressure mapped from the data, `theme_sketch()`'s `dark` and `paper`, and ggsketch's
+  layers of its own (pies, radar charts and the rest).

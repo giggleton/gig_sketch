@@ -3,7 +3,6 @@ defmodule GigSketch.RoughnessTest do
 
   alias Giggly.DataFrame
   alias Giggly.Plot
-  alias GigSketch.SketchGeom
 
   # `roughness` mapped from the data (`GigSketch.Roughness`): the layers that take it, its scale,
   # and each mark and legend key drawn as rough as its value.
@@ -169,6 +168,22 @@ defmodule GigSketch.RoughnessTest do
 
       assert svg(sketched(:geom_sketch_circle, mapped, roughness: 0)) ==
                svg(sketched(:geom_sketch_circle, circle, roughness: 0))
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), layer_data(): text, which roughness has no
+    # scale for, mapped by the layer or the plot under the layer's own, is dropped and splits
+    # nothing, one group of no key.
+    test "given a roughness drop the mapped one whatever it is, the plot's too" do
+      plotwide = Plot.new(@rows, %{x: :x, y: :y, xend: :right, yend: :top, roughness: :name})
+      segment = %{x: :x, y: :y, xend: :right, yend: :top, roughness: :name}
+
+      for plot <- [
+            sketched(:geom_sketch_segment, segment, roughness: 2),
+            GigSketch.geom_sketch_segment(plotwide, roughness: 2)
+          ] do
+        assert roughnesses(plot) == [2, 2, 2]
+        assert plot |> Giggly.layer_data() |> DataFrame.pull(:group) == [-1, -1, -1]
+      end
     end
 
     # Golden: ggsketch 2.0.0, its layers' accepted aesthetics.
@@ -361,7 +376,7 @@ defmodule GigSketch.RoughnessTest do
 
     # ggsketch draws a roughness legend's keys all alike, at the layer's own; here each shows its
     # value, unless the layer gives every mark one.
-    test "draws each key as rough as its value, or as the layer's own" do
+    test "draws each key as rough as its value" do
       key = %{
         fill: "#FF0000",
         color: "#000000",
@@ -371,10 +386,9 @@ defmodule GigSketch.RoughnessTest do
         roughness: 2.5
       }
 
-      for module <- [GigSketch.SketchBar, GigSketch.SketchCircle],
-          {options, roughness} <- [{[], 2.5}, {[roughness: 4], 4}] do
-        assert [%{style: style}] = module.draw_key(built(module, options), key, nil)
-        assert {module, style.roughness} == {module, roughness}
+      for module <- [GigSketch.SketchBar, GigSketch.SketchCircle] do
+        assert [%{style: style}] = module.draw_key(built(module, []), key, nil)
+        assert {module, style.roughness} == {module, 2.5}
       end
     end
 
@@ -393,8 +407,6 @@ defmodule GigSketch.RoughnessTest do
     end
   end
 
-  # A mapped geom's option has no default, so a call's own is told from none given; its docs name
-  # what it falls back to.
   test "the option's default is the geom's own, 1, or 0.5 for a point" do
     for {module, roughness} <- [
           {GigSketch.SketchBar, 1},
@@ -403,10 +415,6 @@ defmodule GigSketch.RoughnessTest do
           {GigSketch.SketchPoint, 0.5}
         ] do
       assert {module, built(module, []).sketch.roughness} == {module, roughness}
-      refute Keyword.has_key?(module.options()[:roughness], :default)
-      assert module.options()[:roughness][:doc] =~ "or #{roughness}."
     end
-
-    assert SketchGeom.hand_options(:stroked, [roughness: 0.7], false)[:roughness][:default] == 0.7
   end
 end

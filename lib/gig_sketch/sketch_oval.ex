@@ -19,7 +19,7 @@ defmodule GigSketch.SketchOval do
   # Its looks are ggsketch's: a black outline 0.5 mm wide and no fill, the alpha the outline's and
   # the fill's, the outline's width and line type the first row's, as ggsketch draws each layer's
   # outlines alike. It takes the hand's options but `bowing:`, which a loop does not read, and the
-  # fill's (`GigSketch.SketchGeom.hand_options/4`); its fill's lines are drawn unbowed, as
+  # fill's (`GigSketch.SketchGeom.hand_options/3`); its fill's lines are drawn unbowed, as
   # ggsketch's are. Its legend key is a square drawn by hand, as ggsketch's is: the key Giggly's
   # rectangles draw (`Giggly.Geom.Rect`), its outline bowed as every sketched geom's is, its
   # corners square, since an oval takes no `corner_radius:`.
@@ -40,21 +40,21 @@ defmodule GigSketch.SketchOval do
     quote do
       use Giggly.Geom
 
-      @enforce_keys [:sketch, :by_row]
+      @enforce_keys [:sketch]
       defstruct @enforce_keys
 
-      @opaque t :: %__MODULE__{sketch: GigSketch.Sketch.t(), by_row: boolean()}
+      @opaque t :: %__MODULE__{sketch: GigSketch.Sketch.t()}
 
       @impl Giggly.Geom
       def options, do: GigSketch.SketchOval.options()
 
       @impl Giggly.Geom
-      def new(options) do
-        %__MODULE__{
-          sketch: GigSketch.SketchOval.sketch(options),
-          by_row: GigSketch.Roughness.by_row?(options)
-        }
-      end
+      def new(options), do: %__MODULE__{sketch: GigSketch.SketchOval.sketch(options)}
+
+      # The hand's looks its rows may map, which its layer function unmaps where a call sets one.
+      @doc false
+      @spec mapped_looks() :: [GigSketch.SketchGeom.look()]
+      def mapped_looks, do: [:roughness]
 
       @impl Giggly.Geom
       def accepted_aesthetics(_geom),
@@ -96,7 +96,7 @@ defmodule GigSketch.SketchOval do
   # The hand's options but `bowing:`, and the fill's.
   @doc false
   @spec options() :: keyword()
-  def options, do: SketchGeom.hand_options(:oval, [roughness: 1], false, [:roughness])
+  def options, do: SketchGeom.hand_options(:oval, [roughness: 1], false)
 
   # The sketch the options set, as rough as `GigSketch.Sketch`'s 1 unless they say, unbowed, so
   # its fill's lines are drawn so; its loops never bow.
@@ -186,7 +186,7 @@ defmodule GigSketch.SketchOval do
       ends_up,
       looked(DataFrame.pull(frame, :color), alphas),
       looked(DataFrame.pull(frame, :fill), alphas),
-      roughnesses(geom, frame)
+      DataFrame.pull(frame, :roughness)
     ]
 
     {width, line_type} = first_line(frame)
@@ -207,12 +207,6 @@ defmodule GigSketch.SketchOval do
       }
     end)
   end
-
-  # Each row's roughness: its own, or the layer's where the layer is given one.
-  defp roughnesses(%{by_row: true}, frame), do: DataFrame.pull(frame, :roughness)
-
-  defp roughnesses(geom, frame),
-    do: List.duplicate(geom.sketch.roughness, DataFrame.row_count(frame))
 
   # The places as `{x, y}` pairs in the panel's units, `:none` where either is missing.
   defp placed(context, xs, ys) do
@@ -253,7 +247,7 @@ defmodule GigSketch.SketchOval do
   @spec draw_key(struct(), map(), Context.t()) :: [Styled.t()]
   def draw_key(geom, key, context) do
     drawn = Geom.draw_key(Geom.new(Giggly.Geom.Rect, []), key, context)
-    %{sketch: sketch} = SketchGeom.keyed(geom, key)
+    %{sketch: sketch} = SketchGeom.keyed(geom, key, [:roughness])
     SketchGeom.styled(drawn, %{sketch: %{sketch | bowing: 1}})
   end
 
