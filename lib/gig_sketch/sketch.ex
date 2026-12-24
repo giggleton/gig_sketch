@@ -43,7 +43,7 @@ defmodule GigSketch.Sketch do
   # all wobble alike).
 
   alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
-  alias GigSketch.{Hachure, Oval, Rough}
+  alias GigSketch.{Corners, Hachure, Oval, Rough}
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
@@ -91,9 +91,6 @@ defmodule GigSketch.Sketch do
   # up to a share of the box's diagonal, each wash as opaque as a share of the fill; its specks,
   # as many as the density times the shape's area over the diagonal squared, their radii from the
   # smallest to the largest share of the diagonal, each as opaque as a share of the fill.
-  # How many places each of a rounded rectangle's corners is drawn through, as ggsketch's, one
-  # every 18°.
-  @corner_points 6
   # How many places round an oval its fill is drawn inside, as ggsketch's.
   @oval_places 64
   @wash_count 6
@@ -203,47 +200,12 @@ defmodule GigSketch.Sketch do
     end)
   end
 
-  # A rectangle's corners in order from its `xmin` and `ymin`, each rounded as ggsketch rounds
-  # them: a quarter of an ellipse `share` of half the rectangle's width across and of half its
-  # height up, drawn through `@corner_points` places evenly round it. A place given twice running,
-  # every corner's at a share of 0 and where two corners meet at 1, is given once, so a share of 0
-  # draws the four corners alone. A rectangle given from its right or its top has its across or up
-  # below 0, which turns each corner's quarter to face its own corner still.
+  # A rectangle's corners in order from its `xmin` and `ymin`, each rounded (`GigSketch.Corners`).
+  # A rectangle given from its right or its top has its corners in the order they are given.
   defp rounded(rectangle, share) do
     %{xmin: left, xmax: right, ymin: bottom, ymax: top} = rectangle
-    {across, up} = {share * (right - left) / 2, share * (top - bottom) / 2}
-
-    [
-      {{left + across, bottom + up}, 180},
-      {{right - across, bottom + up}, -90},
-      {{right - across, top - up}, 0},
-      {{left + across, top - up}, 90}
-    ]
-    |> Enum.flat_map(fn {{centre_x, centre_y}, start} ->
-      Enum.map(0..(@corner_points - 1), fn step ->
-        angle = (start + step * 90 / (@corner_points - 1)) * :math.pi() / 180
-        {centre_x + across * :math.cos(angle), centre_y + up * :math.sin(angle)}
-      end)
-    end)
-    |> distinct()
+    Corners.rounded([{left, bottom}, {right, bottom}, {right, top}, {left, top}], share)
   end
-
-  # A ring's places, each given once where it follows the same place, within a millionth of a
-  # point, the last where it is the first.
-  defp distinct([first | _rest] = ring) do
-    kept =
-      Enum.reduce(ring, [], fn place, kept ->
-        if kept != [] and same?(place, hd(kept)), do: kept, else: [place | kept]
-      end)
-
-    case Enum.reverse(kept) do
-      [_only] = once -> once
-      places -> if same?(List.last(places), first), do: Enum.drop(places, -1), else: places
-    end
-  end
-
-  defp same?({x, y}, {other_x, other_y}),
-    do: abs(x - other_x) <= 1.0e-6 and abs(y - other_y) <= 1.0e-6
 
   # A closed shape of one or more rings: its fill, then each ring's outline strokes.
   defp filled(rings, rule, shape, sketch, random) do

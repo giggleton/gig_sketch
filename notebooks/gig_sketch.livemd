@@ -1,10 +1,11 @@
 # GigSketch: plots drawn by hand
 
 ```elixir
-# Installs GigSketch and Giggly from their checkouts beside this notebook, for review before
-# either is released; the released notebook installs both from Hex.
+# Installs GigSketch, GigRepel and Giggly from their checkouts beside this notebook, for review
+# before any is released; the released notebook installs them from Hex.
 Mix.install([
   {:gig_sketch, path: Path.join(__DIR__, "..")},
+  {:gig_repel, path: Path.join(__DIR__, "../../gig_repel")},
   {:giggly, path: Path.join(__DIR__, "../../giggly"), override: true},
   {:kino_giggly, "~> 0.3.0"},
   {:gig_datasets, "~> 0.2.0"}
@@ -357,6 +358,32 @@ flowers
 |> Plot.new(%{x: :length, y: :width, color: :species})
 |> GigSketch.geom_sketch_mark_hull(expand: 0.15)
 |> GigSketch.geom_sketch_point()
+```
+
+## Labels that move apart
+
+`GigSketch.geom_sketch_text_repel/3` names each point, moving the names off each other and off the
+points, and joins each to its own point by a leader drawn by hand. GigRepel lays them out, so the
+function is there only where a project lists `gig_repel` too:
+
+```elixir
+cars = Enum.take(Table.to_rows(mtcars), 12)
+
+cars
+|> Plot.new(%{x: :wt, y: :mpg, label: :model})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.geom_sketch_text_repel()
+```
+
+`GigSketch.geom_sketch_label_repel/3` puts each name in a box drawn by hand. Both take GigRepel's
+options, such as `box_padding:`, how far each label keeps from the others, beside the hand's:
+
+```elixir
+cars
+|> Plot.new(%{x: :wt, y: :mpg, label: :model})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.geom_sketch_label_repel(fill: "lightyellow", box_padding: 1, roughness: 1.5)
+|> GigSketch.theme_sketch()
 ```
 
 ## Areas

@@ -13,15 +13,16 @@ defmodule GigSketch do
   (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`), circles and
   ellipses (`geom_sketch_circle/3`, `geom_sketch_ellipse/3`), marks round each group's points
   (`geom_sketch_mark_circle/3`, `geom_sketch_mark_ellipse/3`, `geom_sketch_mark_rect/3`,
-  `geom_sketch_mark_hull/3`) and summaries (`geom_sketch_boxplot/3`,
-  `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and `annotate_sketch/3` and
-  `annotate_sketch_underline/2` draw annotations by hand. Each adds a layer to a `Giggly.Plot`, through
-  `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand (a
-  circle, an ellipse or a mark round a group, which Giggly draws none of, by hand alone), so it
-  takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
-  `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
-  its own layers'. `theme_sketch/2` draws everything but the marks on cream paper, its frame by
-  hand if asked.
+  `geom_sketch_mark_hull/3`), labels that move apart, where the project lists gig_repel
+  (`geom_sketch_text_repel/3`, `geom_sketch_label_repel/3`), and summaries
+  (`geom_sketch_boxplot/3`, `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and
+  `annotate_sketch/3` and `annotate_sketch_underline/2` draw annotations by hand. Each adds a
+  layer to a `Giggly.Plot`, through `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind
+  draws it and then by hand (a circle, an ellipse or a mark round a group, which Giggly draws none
+  of, by hand alone), so it takes Giggly's own options for the marks (`fill:`, `alpha:`,
+  `colour:`, `linewidth:`, `position:`), and `stat:`, a stat in place of its own, beside its own,
+  checked as Giggly checks its own layers'. `theme_sketch/2` draws everything but the marks on
+  cream paper, its frame by hand if asked.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight; `bowing:`, how far it bows out across its middle, times its roughness; `n_passes:`,
@@ -319,6 +320,87 @@ defmodule GigSketch do
     components = {:identity, GigSketch.SketchCallout}
     options = Keyword.put_new(options, :show_legend, false)
     layer(plot, mapping, options, components, "GigSketch.geom_sketch_callout/3")
+  end
+
+  # Defined only where gig_repel, an optional dependency, is: it lays their labels out.
+  if Code.ensure_loaded?(GigRepel) do
+    @doc """
+    Adds a layer of text whose labels move apart, each joined to its point by a leader drawn by
+    hand: gig_repel's `GigRepel.geom_text_repel/3` lays the labels out, and the text itself is not
+    sketched. Defined only where the project lists gig_repel among its dependencies.
+
+    It needs `:x`, `:y` and `:label`, and takes Giggly's options for text, the hand's and those
+    below. Its labels keep ggsketch's room round them, so most stand off from their points with a
+    leader. Its text is black and 3.88 mm high unless given. A row whose label is missing still has a
+    point the labels keep off. Its layer is drawn in no legend unless `show_legend:` says so.
+
+    Lengths in lines are lines of 14.4 points, whatever the text's size.
+
+    ## Options
+
+    #{NimbleOptions.docs(GigSketch.SketchTextRepel.options())}
+
+        iex> svg =
+        ...>   %{"x" => [1, 1], "y" => [1, 1], "name" => ["one", "two"]}
+        ...>   |> Giggly.Plot.new(%{x: :x, y: :y, label: :name})
+        ...>   |> GigSketch.geom_sketch_text_repel(min_segment_length: 0)
+        ...>   |> Giggly.to_svg()
+        ...>   |> IO.iodata_to_binary()
+        iex> {svg =~ ">one</text>", svg =~ ">two</text>"}
+        {true, true}
+    """
+    @spec geom_sketch_text_repel(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+    def geom_sketch_text_repel(plot, mapping_or_options \\ %{}, options \\ [])
+
+    def geom_sketch_text_repel(%Plot{} = plot, options, []) when is_list(options),
+      do: geom_sketch_text_repel(plot, %{}, options)
+
+    def geom_sketch_text_repel(%Plot{} = plot, mapping, options)
+        when is_map(mapping) and is_list(options) do
+      components = {:identity, GigSketch.SketchTextRepel}
+      options = Keyword.put_new(options, :show_legend, false)
+      layer(plot, mapping, options, components, "GigSketch.geom_sketch_text_repel/3")
+    end
+
+    @doc """
+    Adds a layer of labels whose boxes move apart, each box and the leader joining it to its point
+    drawn by hand: gig_repel's `GigRepel.geom_label_repel/3` lays the labels out, and their text is
+    not sketched. Defined only where the project lists gig_repel among its dependencies.
+
+    It needs `:x`, `:y` and `:label`, and takes Giggly's options for labels, the hand's and those
+    below. Its labels keep ggsketch's room round them, so most stand off from their points with a
+    leader. Each is black, on a white box with a 0.4 mm outline, its text 3.88 mm high, unless
+    given. A row whose label is missing still has a point the labels keep off. Its layer is drawn in
+    no legend unless `show_legend:` says so.
+
+    Lengths in lines are lines of 14.4 points, whatever the text's size, but for `label_padding:`,
+    whose lines are the label's own.
+
+    ## Options
+
+    #{NimbleOptions.docs(GigSketch.SketchLabelRepel.options())}
+
+        iex> svg =
+        ...>   %{"x" => [1, 1], "y" => [1, 1], "name" => ["one", "two"]}
+        ...>   |> Giggly.Plot.new(%{x: :x, y: :y, label: :name})
+        ...>   |> GigSketch.geom_sketch_label_repel(fill: "lightyellow")
+        ...>   |> Giggly.to_svg()
+        ...>   |> IO.iodata_to_binary()
+        iex> svg =~ "fill: #FFFFE0"
+        true
+    """
+    @spec geom_sketch_label_repel(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+    def geom_sketch_label_repel(plot, mapping_or_options \\ %{}, options \\ [])
+
+    def geom_sketch_label_repel(%Plot{} = plot, options, []) when is_list(options),
+      do: geom_sketch_label_repel(plot, %{}, options)
+
+    def geom_sketch_label_repel(%Plot{} = plot, mapping, options)
+        when is_map(mapping) and is_list(options) do
+      components = {:identity, GigSketch.SketchLabelRepel}
+      options = Keyword.put_new(options, :show_legend, false)
+      layer(plot, mapping, options, components, "GigSketch.geom_sketch_label_repel/3")
+    end
   end
 
   @doc """

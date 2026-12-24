@@ -8,6 +8,10 @@ path from `../giggly` (`mix.exs`), whose drawing surface it proves; Giggly is wo
 session, never edited from here. The scope and its decisions are in the Giggly plan
 `~/.claude/plans/giggly-sized-drawings.md`, "Step 3, gig_sketch".
 
+Its repelled labels draw through gig_repel's geoms, an optional dependency taken by path from
+`../gig_repel`. Their modules and functions are defined only where it is loaded, and `mix quality`
+compiles once without it (`GIG_SKETCH_WITHOUT_REPEL=1`, in `_build/without_repel`).
+
 ## Working here
 
 - The commit gate and its hooks are wired by this repository's own `.claude/settings.json`, so

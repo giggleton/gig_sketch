@@ -43,7 +43,19 @@ defmodule GigSketch.MixProject do
       # Pinned exactly: the mutation-testing skill's runner builds mutants through muex's library
       # internals, checked against this version, so an upgrade re-checks the runner.
       {:muex, "== 0.11.3", only: [:dev, :test], runtime: false}
-    ]
+    ] ++ gig_repel()
+  end
+
+  # gig_repel lays out the repelled labels, when the user's project lists it; without it, GigSketch
+  # defines no `geom_sketch_text_repel/3` or `geom_sketch_label_repel/3`.
+  # `GIG_SKETCH_WITHOUT_REPEL=1` leaves it out, as a project that does not list it builds GigSketch,
+  # for the gate step that checks that build.
+  defp gig_repel do
+    if System.get_env("GIG_SKETCH_WITHOUT_REPEL") in ["1", "true"] do
+      []
+    else
+      [{:gig_repel, path: "../gig_repel", optional: true}]
+    end
   end
 
   # The commit gate: run bare before every commit; it stops at the first step that fails.
@@ -54,6 +66,8 @@ defmodule GigSketch.MixProject do
         "hex.audit",
         "compile --warnings-as-errors",
         "test --warnings-as-errors",
+        "cmd env GIG_SKETCH_WITHOUT_REPEL=1 MIX_BUILD_ROOT=_build/without_repel MIX_ENV=test " <>
+          "mix compile --warnings-as-errors",
         "credo --strict"
       ]
     ]

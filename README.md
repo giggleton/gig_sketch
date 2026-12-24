@@ -46,6 +46,10 @@ The layers, each named for the Giggly function whose marks it draws:
 - marks round groups: `geom_sketch_mark_circle/3`, `geom_sketch_mark_ellipse/3`,
   `geom_sketch_mark_rect/3` and `geom_sketch_mark_hull/3`, one round each group's points, a little
   larger than they need (`expand:`);
+- repelled labels, where the project lists gig_repel: `geom_sketch_text_repel/3` and
+  `geom_sketch_label_repel/3`, each label moved off the others and off the points and joined to
+  its own by a leader, the leaders and the labels' boxes drawn by hand and the text not, drawn in
+  no legend unless `show_legend:` says so;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
@@ -59,6 +63,10 @@ and `seed:`, the same seed drawing the same plot. The filled ones take the fill'
 `fill_weight:`. Bars, histograms, rectangles and tiles take `corner_radius:`, from 0 to 1, each
 corner a quarter of an ellipse that share of half the mark's width across and of half its height
 up.
+
+The repelled labels are laid out by gig_repel, an optional dependency, so
+`geom_sketch_text_repel/3` and `geom_sketch_label_repel/3` are defined only where a project lists
+it beside gig_sketch; one added later wants `mix deps.compile gig_sketch --force`.
 
 ## Relationship to ggsketch
 
@@ -97,6 +105,15 @@ Where it differs:
 - A bracket's `tip_length:` is a share of the panel's height, as ggsketch's is. An annotated
   bracket is `annotate_sketch(plot, :bracket, ...)`, where ggsketch's `annotate_sketch()` takes no
   bracket. A bracket missing its line type draws its label alone; ggsketch stops with an error.
+- Repelled labels are laid out by gig_repel, after ggrepel, where ggsketch has a simpler layout of
+  its own that can leave a label over a point, or a leader behind another label. They keep
+  ggsketch's room round them by default, but settle in places of their own. A leader starts just
+  past its point, and stops 1.8 points short of bare text; ggsketch's starts on the point and
+  stops 5 points short.
+- Repelled labels take gig_repel's options, lengths in its lines of 14.4 points, where ggsketch's
+  are in inches: `min_segment_length:` for ggsketch's `min_segment`, `label_padding:` for its
+  `padding`. A leader is as wide as `segment_linewidth:` says; ggsketch's as `linewidth`, its
+  box's outline's width.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts and the rest).
