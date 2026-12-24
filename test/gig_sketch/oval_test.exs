@@ -242,7 +242,6 @@ defmodule GigSketch.OvalTest do
       for module <- [GigSketch.SketchCircle, GigSketch.SketchEllipse] do
         options = module.options()
         refute Keyword.has_key?(options, :bowing)
-        assert options[:roughness][:default] == 1
         assert options[:fill_style][:default] == :hachure
       end
 
@@ -254,7 +253,15 @@ defmodule GigSketch.OvalTest do
     test "draws its fill unbowed and its key bowed" do
       options = NimbleOptions.validate!([seed: 3], GigSketch.SketchCircle.options())
       geom = GigSketch.SketchCircle.new(options)
-      key = %{fill: "#FF0000", color: "#000000", linewidth: 0.5, alpha: nil, linetype: {}}
+
+      key = %{
+        fill: "#FF0000",
+        color: "#000000",
+        linewidth: 0.5,
+        alpha: nil,
+        linetype: {},
+        roughness: 1
+      }
 
       assert geom.sketch.bowing == 0
 

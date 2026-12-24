@@ -7,5 +7,6 @@ defmodule GigSketch.SketchSegment do
     delegate: Giggly.Geom.Segment,
     kind: :stroked,
     roughness: 1,
-    media: true
+    media: true,
+    maps: [:roughness]
 end

@@ -171,6 +171,18 @@ mpg
 |> GigSketch.geom_sketch_bar(roughness: 2, bowing: 2, n_passes: 3, seed: 7)
 ```
 
+Bars, rectangles, tiles, points, segments, spokes, circles and ellipses may take their roughness
+from the data, each mark as rough as its value. Here the fewer cars a bar counts, the rougher it is
+drawn. `GigSketch.scale_roughness_continuous/2` says how rough, from the lowest value to the highest,
+0.01 to 0.75 unless told otherwise, and draws a legend if asked for one:
+
+```elixir
+mpg
+|> Plot.new(%{x: :class})
+|> GigSketch.geom_sketch_bar(%{roughness: {:after_stat, [:count]}})
+|> GigSketch.scale_roughness_continuous(range: {3, 0}, guide: :legend, name: "Cars")
+```
+
 ## Lines and paths
 
 `GigSketch.geom_sketch_line/3` joins its points in order of `x`, as `Giggly.Plot.geom_line/3`

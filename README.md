@@ -56,6 +56,10 @@ The layers, each named for the Giggly function whose marks it draws:
   circles, ellipses, arrows, callouts and brackets placed by values given in the call, each look
   one value or one per annotation, `annotate_sketch_underline/2` and `annotate_sketch_highlight/2`.
 
+Bars, histograms, rectangles, tiles, points, segments, spokes, circles and ellipses may map
+`roughness` from the data, each mark drawn as rough as its value, from 0.01 to 0.75 unless
+`scale_roughness_continuous/2` says otherwise; it draws no legend unless its `guide:` asks for one.
+
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
 and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
 polygons, functions, contours, 2D densities and quantile lines take `medium:`, what they are drawn
@@ -122,5 +126,10 @@ Where it differs:
   ggsketch counts it twice, so 0.5 draws it a quarter as opaque. At an alpha of 1 the two are alike.
   Its `arrow:` is drawn, where ggsketch leaves it out. A line whose colour or width changes along
   it is drawn in pieces, each a stroke of its own; ggsketch draws one, in the first row's.
-- Not yet: `medium`, pen pressure and `roughness` mapped from the data, `theme_sketch()`'s `dark`
-  and `paper`, and ggsketch's layers of its own (pies, radar charts and the rest).
+- A mapped `roughness` is drawn by histograms, 2D bins and quantile points too; ggsketch's take
+  the mapping and draw at their own roughness. A legend asked for shows each key as rough as its
+  value; ggsketch's keys are all alike. A mark whose roughness is missing is refused with what to
+  do about it, `na_value:`, where ggsketch stops with an error of R's; so is one below 0, which
+  ggsketch draws. Its second name for the scale, `scale_roughness()`, is left out.
+- Not yet: `medium` and pen pressure mapped from the data, `theme_sketch()`'s `dark` and `paper`,
+  and ggsketch's layers of its own (pies, radar charts and the rest).

@@ -13,10 +13,13 @@ defmodule GigSketch.SketchOval do
   # drawing (`GigSketch.Ovals`) that works each out in points once the panel's size is
   # known, then hands the sketch an oval (`GigSketch.Oval`) for each with both radii above 0.
   #
+  # Each oval is as rough as its row says (`GigSketch.Roughness`), each run of ovals of one
+  # roughness a drawing of its own, in the rows' order, and so is each legend key.
+  #
   # Its looks are ggsketch's: a black outline 0.5 mm wide and no fill, the alpha the outline's and
   # the fill's, the outline's width and line type the first row's, as ggsketch draws each layer's
   # outlines alike. It takes the hand's options but `bowing:`, which a loop does not read, and the
-  # fill's (`GigSketch.SketchGeom.hand_options/3`); its fill's lines are drawn unbowed, as
+  # fill's (`GigSketch.SketchGeom.hand_options/4`); its fill's lines are drawn unbowed, as
   # ggsketch's are. Its legend key is a square drawn by hand, as ggsketch's is: the key Giggly's
   # rectangles draw (`Giggly.Geom.Rect`), its outline bowed as every sketched geom's is, its
   # corners square, since an oval takes no `corner_radius:`.
@@ -25,7 +28,7 @@ defmodule GigSketch.SketchOval do
   alias Giggly.Drawing.Styled
   alias Giggly.Geom
   alias Giggly.Geom.{Context, Mark}
-  alias GigSketch.{Ovals, Sketch, SketchGeom}
+  alias GigSketch.{Ovals, Roughness, Sketch, SketchGeom}
 
   # A line width in millimetres as Giggly writes it in points.
   @line_points_per_millimetre 72.27 / 25.4 / 96 * 72
@@ -37,16 +40,21 @@ defmodule GigSketch.SketchOval do
     quote do
       use Giggly.Geom
 
-      @enforce_keys [:sketch]
+      @enforce_keys [:sketch, :by_row]
       defstruct @enforce_keys
 
-      @opaque t :: %__MODULE__{sketch: GigSketch.Sketch.t()}
+      @opaque t :: %__MODULE__{sketch: GigSketch.Sketch.t(), by_row: boolean()}
 
       @impl Giggly.Geom
       def options, do: GigSketch.SketchOval.options()
 
       @impl Giggly.Geom
-      def new(options), do: %__MODULE__{sketch: GigSketch.SketchOval.sketch(options)}
+      def new(options) do
+        %__MODULE__{
+          sketch: GigSketch.SketchOval.sketch(options),
+          by_row: GigSketch.Roughness.by_row?(options)
+        }
+      end
 
       @impl Giggly.Geom
       def accepted_aesthetics(_geom),
@@ -62,7 +70,11 @@ defmodule GigSketch.SketchOval do
       def written_aesthetics(_geom), do: [:a, :b, :xmin, :xmax, :ymin, :ymax]
 
       @impl Giggly.Geom
-      def default_aesthetics(_geom, _element), do: GigSketch.SketchOval.default_aesthetics()
+      def default_aesthetics(geom, _element),
+        do: GigSketch.SketchOval.default_aesthetics(geom)
+
+      @impl Giggly.Geom
+      def default_scales(_geom), do: GigSketch.Roughness.default_scales()
 
       @impl Giggly.Geom
       def setup_data(_geom, frame, _axis_types),
@@ -70,11 +82,11 @@ defmodule GigSketch.SketchOval do
 
       @impl Giggly.Geom
       def draw_panel(geom, frame, context),
-        do: GigSketch.SketchOval.draw_panel(geom.sketch, frame, context)
+        do: GigSketch.SketchOval.draw_panel(geom, frame, context)
 
       @impl Giggly.Geom
       def draw_key(geom, key, context),
-        do: GigSketch.SketchOval.draw_key(geom.sketch, key, context)
+        do: GigSketch.SketchOval.draw_key(geom, key, context)
 
       @impl Giggly.Geom
       def key_size(_geom, key, context), do: GigSketch.SketchOval.key_size(key, context)
@@ -84,9 +96,10 @@ defmodule GigSketch.SketchOval do
   # The hand's options but `bowing:`, and the fill's.
   @doc false
   @spec options() :: keyword()
-  def options, do: SketchGeom.hand_options(:oval, [roughness: 1], false)
+  def options, do: SketchGeom.hand_options(:oval, [roughness: 1], false, [:roughness])
 
-  # The sketch the options set, unbowed, so its fill's lines are drawn so; its loops never bow.
+  # The sketch the options set, as rough as `GigSketch.Sketch`'s 1 unless they say, unbowed, so
+  # its fill's lines are drawn so; its loops never bow.
   @doc false
   @spec sketch(keyword()) :: Sketch.t()
   def sketch(options), do: %{SketchGeom.sketch(options) | bowing: 0}
@@ -94,7 +107,7 @@ defmodule GigSketch.SketchOval do
   # The looks an oval is drawn in, beside its positions and radii.
   @doc false
   @spec looks() :: [atom()]
-  def looks, do: [:alpha, :color, :fill, :group, :linetype, :linewidth]
+  def looks, do: [:alpha, :color, :fill, :group, :linetype, :linewidth, :roughness]
 
   @doc false
   @spec numeric([atom()]) :: [{atom(), String.t()}]
@@ -106,11 +119,20 @@ defmodule GigSketch.SketchOval do
       b: "an ellipse is drawn as tall as its radius along y"
     ]
 
-  # ggsketch's: a black outline 0.5 mm wide in a solid line, no fill, no alpha of its own.
+  # ggsketch's: a black outline 0.5 mm wide in a solid line, no fill, no alpha of its own; and the
+  # layer's own roughness.
   @doc false
-  @spec default_aesthetics() :: keyword()
-  def default_aesthetics,
-    do: [color: "#000000", fill: nil, linewidth: 0.5, linetype: {}, alpha: nil]
+  @spec default_aesthetics(%{sketch: Sketch.t()}) :: keyword()
+  def default_aesthetics(geom) do
+    [
+      color: "#000000",
+      fill: nil,
+      linewidth: 0.5,
+      linetype: {},
+      alpha: nil,
+      roughness: geom.sketch.roughness
+    ]
+  end
 
   # Each row's radii, `a` along x and `b` along y, a circle's both its `r`, and its extent from
   # them, missing where its middle or a radius is missing.
@@ -147,8 +169,8 @@ defmodule GigSketch.SketchOval do
   # Each row's middle and the ends of its radii placed in the panel, its looks, and the first
   # row's outline width and line type, handed to the drawing.
   @doc false
-  @spec draw_panel(Sketch.t(), DataFrame.t(), Context.t()) :: [Geom.primitive()]
-  def draw_panel(sketch, frame, context) do
+  @spec draw_panel(struct(), DataFrame.t(), Context.t()) :: [Geom.primitive()]
+  def draw_panel(geom, frame, context) do
     xs = DataFrame.pull(frame, :x)
     ys = DataFrame.pull(frame, :y)
     across = DataFrame.pull(frame, :a)
@@ -163,27 +185,34 @@ defmodule GigSketch.SketchOval do
       ends_across,
       ends_up,
       looked(DataFrame.pull(frame, :color), alphas),
-      looked(DataFrame.pull(frame, :fill), alphas)
+      looked(DataFrame.pull(frame, :fill), alphas),
+      roughnesses(geom, frame)
     ]
-
-    ovals =
-      columns
-      |> Enum.zip_with(fn [middle, end_across, end_up, outline, fill] ->
-        %{middle: middle, radii: radii(middle, end_across, end_up), outline: outline, fill: fill}
-      end)
-      |> Enum.filter(fn oval -> oval.radii != :none end)
 
     {width, line_type} = first_line(frame)
 
-    [
+    columns
+    |> Enum.zip_with(fn [middle, end_across, end_up, outline, fill, roughness] ->
+      {roughness,
+       %{middle: middle, radii: radii(middle, end_across, end_up), outline: outline, fill: fill}}
+    end)
+    |> Enum.filter(fn {_roughness, oval} -> oval.radii != :none end)
+    |> Enum.chunk_by(fn {roughness, _oval} -> roughness end)
+    |> Enum.map(fn [{roughness, _oval} | _rest] = run ->
       %Ovals{
-        ovals: ovals,
+        ovals: Enum.map(run, fn {_roughness, oval} -> oval end),
         stroke_width: width * @line_points_per_millimetre,
         dashes: Mark.line_dashes(line_type, width),
-        sketch: sketch
+        sketch: Roughness.roughen(geom.sketch, roughness)
       }
-    ]
+    end)
   end
+
+  # Each row's roughness: its own, or the layer's where the layer is given one.
+  defp roughnesses(%{by_row: true}, frame), do: DataFrame.pull(frame, :roughness)
+
+  defp roughnesses(geom, frame),
+    do: List.duplicate(geom.sketch.roughness, DataFrame.row_count(frame))
 
   # The places as `{x, y}` pairs in the panel's units, `:none` where either is missing.
   defp placed(context, xs, ys) do
@@ -221,9 +250,10 @@ defmodule GigSketch.SketchOval do
   end
 
   @doc false
-  @spec draw_key(Sketch.t(), map(), Context.t()) :: [Styled.t()]
-  def draw_key(sketch, key, context) do
+  @spec draw_key(struct(), map(), Context.t()) :: [Styled.t()]
+  def draw_key(geom, key, context) do
     drawn = Geom.draw_key(Geom.new(Giggly.Geom.Rect, []), key, context)
+    %{sketch: sketch} = SketchGeom.keyed(geom, key)
     SketchGeom.styled(drawn, %{sketch: %{sketch | bowing: 1}})
   end
 

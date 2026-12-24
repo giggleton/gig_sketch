@@ -26,8 +26,9 @@ defmodule GigSketch do
   cream paper, its frame by hand if asked.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
-  straight; `bowing:`, how far it bows out across its middle, times its roughness; `n_passes:`,
-  how many strokes draw each line; and `seed:`, the seed the strokes are drawn from, so the same
+  straight, which bars, rectangles, tiles, points, segments, spokes, circles and ellipses may map
+  from the data instead (`scale_roughness_continuous/2`); `bowing:`, how far it bows out across
+  its middle, times its roughness; `n_passes:`, how many strokes draw each line; and `seed:`, the seed the strokes are drawn from, so the same
   seed draws the same plot. Lines and paths (`geom_sketch_line/3`, `geom_sketch_path/3`,
   `geom_sketch_step/3`, `geom_sketch_segment/3`, `geom_sketch_spoke/3`,
   `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_contour/3`,
@@ -1368,6 +1369,50 @@ defmodule GigSketch do
       {:identity, GigSketch.SketchPoint},
       function
     )
+  end
+
+  @doc """
+  Gives the plot a continuous scale of `roughness`, replacing any it had: the marks of a layer
+  whose mapping gives a column for `roughness` are each drawn as rough as their row's value, from
+  the first of `range:` to the second, as far between them as the value is through the limits.
+
+  Bars, histograms, rectangles, tiles, points, segments, spokes, circles and ellipses take a
+  mapped `roughness`: `geom_sketch_col/3`, `geom_sketch_bar/3`, `geom_sketch_histogram/3`,
+  `geom_sketch_rect/3`, `geom_sketch_tile/3`, `geom_sketch_bin_2d/3`, `geom_sketch_point/3`,
+  `geom_sketch_jitter/3`, `geom_sketch_count/3`, `geom_sketch_qq/3`, `geom_sketch_segment/3`,
+  `geom_sketch_spoke/3`, `geom_sketch_circle/3` and `geom_sketch_ellipse/3`. A plot that maps one
+  takes this scale at its defaults unless given another. A layer given `roughness:` draws every
+  mark so, whatever is mapped. Points counted by `geom_sketch_count/3` take what the count
+  computes, `%{roughness: {:after_stat, [:n]}}`, and none of the table's columns.
+
+      iex> svg =
+      ...>   %{"x" => ["a", "b", "c"], "y" => [3, 5, 4], "doubt" => [1, 2, 9]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_col(%{roughness: :doubt})
+      ...>   |> GigSketch.scale_roughness_continuous(range: {0, 2}, guide: :legend)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ ">doubt</text>"
+      true
+
+  It draws no legend unless `guide:` asks for one, each of whose keys is as rough as its value.
+  It takes a column of numbers, dates or date-times; `Giggly.Plot.scale_discrete_manual/3` gives
+  text its roughness by hand, and `Giggly.Plot.scale_continuous_identity/3` draws each number as
+  the roughness it is. A mark whose value is missing or outside the limits is refused when the
+  plot is drawn unless `na_value:` gives its roughness.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.Roughness.scale_schema())}
+
+  And every option of `Giggly.Plot.continuous_scale/3` but `palette:`, which `range:` gives:
+  `name:`, `breaks:`, `labels:`, `limits:`, `transform:`, `na_value:`, `guide:`, `:none` unless
+  given, and the rest.
+  """
+  @spec scale_roughness_continuous(Plot.t(), keyword()) :: Plot.t()
+  def scale_roughness_continuous(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.Roughness.scale(options, "GigSketch.scale_roughness_continuous/2")
+    Plot.continuous_scale(plot, :roughness, scale)
   end
 
   @annotation_geoms [

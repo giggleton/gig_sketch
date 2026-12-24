@@ -507,7 +507,10 @@ defmodule GigSketchTest do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), each function's formals: a point half as
     # rough as the other marks.
     test "a point is half as rough as the other marks unless told otherwise" do
-      roughness = fn module -> Keyword.fetch!(module.options(), :roughness)[:default] end
+      roughness = fn module ->
+        options = NimbleOptions.validate!([], module.options())
+        module.new(options).sketch.roughness
+      end
 
       assert Enum.map(
                [GigSketch.SketchBar, GigSketch.SketchLine, GigSketch.SketchPoint],
@@ -553,7 +556,15 @@ defmodule GigSketchTest do
         NimbleOptions.validate!([corner_radius: 1, seed: 3], GigSketch.SketchBar.options())
 
       geom = GigSketch.SketchBar.new(options)
-      key = %{fill: "#FF0000", color: "#000000", linewidth: 0.5, alpha: nil, linetype: {}}
+
+      key = %{
+        fill: "#FF0000",
+        color: "#000000",
+        linewidth: 0.5,
+        alpha: nil,
+        linetype: {},
+        roughness: 1
+      }
 
       assert [%Giggly.Drawing.Styled{style: style}] = GigSketch.SketchBar.draw_key(geom, key, nil)
       assert style == %{geom.sketch | corner_radius: 0}

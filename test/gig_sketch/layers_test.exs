@@ -6,7 +6,7 @@ defmodule GigSketch.LayersTest do
   # The layers drawing through Giggly's other geoms: each sets its rows up as Giggly's own
   # function does, takes ggsketch's looks and sketch, and draws by hand.
 
-  @looks [:color, :fill, :linewidth, :alpha, :linetype, :size, :stroke, :shape]
+  @looks [:color, :fill, :linewidth, :alpha, :linetype, :size, :stroke, :shape, :roughness]
 
   @points %{
     "x" => [1.0, 2.0, 2.5, 3.0, 4.0, 4.5, 5.0, 6.0],
@@ -46,7 +46,7 @@ defmodule GigSketch.LayersTest do
     "name" => ["ring", "line", "point"]
   }
 
-  # Every column but the looks, which are ggsketch's, not Giggly's.
+  # Every column but the looks, which are ggsketch's, not Giggly's, its roughness among them.
   defp rows(plot) do
     frame = Giggly.layer_data(plot)
 

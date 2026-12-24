@@ -9,5 +9,6 @@ defmodule GigSketch.SketchBar do
     kind: :filled,
     roughness: 1,
     own_width: true,
-    rounded: true
+    rounded: true,
+    maps: [:roughness]
 end

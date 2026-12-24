@@ -7,5 +7,6 @@ defmodule GigSketch.SketchRect do
     delegate: Giggly.Geom.Rect,
     kind: :filled,
     roughness: 1,
-    rounded: true
+    rounded: true,
+    maps: [:roughness]
 end
