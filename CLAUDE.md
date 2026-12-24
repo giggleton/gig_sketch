@@ -30,7 +30,8 @@ session, never edited from here. The scope and its decisions are in the Giggly p
 ## ggsketch
 
 ggsketch is MIT, but its code is never ported here: the sketching is built from the methods it
-cites, Wood et al. 2012 (§4) and Shihn's 2020 rough.js post. Its numbers and drawings are observed
+cites, Wood et al. 2012 (§4) and Shihn's 2020 rough.js post, and from its drawings as measured (the
+hand's line is fitted to them). Its numbers and drawings are observed
 by running it, the Docker image `giggly-r:ggplot2-4.0.3-ggsketch`, and its wobble, being random,
 is matched only by behaviour and within the band measured from its drawings, never point for
 point.

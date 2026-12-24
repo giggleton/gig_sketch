@@ -2,24 +2,23 @@ defmodule GigSketch.Rough do
   @moduledoc false
 
   # The hand-drawn geometry, in points, y up: a straight line drawn as wobbled strokes, an
-  # ellipse drawn as a loop that overruns its start, each worked out from Wood et al., "Sketchy
-  # Rendering for Information Visualization" (TVCG 18(12), 2012, §4), never from ggsketch's or
-  # rough.js's code. Its reaches are set so its strokes stray as far as ggsketch 2.0.0's do,
-  # measured from ggsketch's drawings (the plan's "Step 3 measurements").
+  # ellipse drawn as a loop that overruns its start, the line as ggsketch 2.0.0's drawings show
+  # it, measured from them (the plan's "Line wander"), the ellipse worked out from Wood et al.,
+  # "Sketchy Rendering for Information Visualization" (TVCG 18(12), 2012, §4); never from
+  # ggsketch's or rough.js's code.
   #
-  # A line from A to B is each pass one stroke through four vertices joined by a Catmull-Rom
-  # spline: A and B each moved within a disc; a vertex half way along moved across the
-  # line by the bow; a vertex three quarters along, its place along the line within a tenth of
-  # the line either side, moved across the line. Every reach is in points per `roughness` times
-  # the square root of the line's length in inches, since ggsketch's strokes stray in proportion
-  # to both, and the bow's times `bowing` too; a roughness of 0 draws every pass straight along
-  # the line. A stroke is sampled 10 times an inch of line, as ggsketch's are.
-  #
-  # A path is each pass one stroke too, each segment drawn as a line from the corner it starts
-  # at, moved once and shared by the two segments that meet there, so a corner stays a corner as
-  # ggsketch's do; a corner moves as far as the shorter of its segments' ends would. A ring is a
-  # path round its corners and back to the first, moved afresh there, so the loop need not quite
-  # close. ggsketch's paths of several segments stray a little less (the plan's "Paths").
+  # A path's corners, its ends among them, are moved once, each within a disc whose radius is
+  # `@reach` points per `roughness` times the square root of a length in inches, its distance
+  # uniform along the radius: an end's its segment's length, a corner between two segments the
+  # mean of theirs. Each pass is one stroke along all of it, every pass through the same moved
+  # corners, so a corner stays a corner. Each segment of a pass is a cubic Bézier from its moved
+  # start to its moved end, its two controls a half and three quarters along the segment, each
+  # slid along it by up to a twentieth of it, whatever the roughness, then moved by up to the
+  # segment's reach across the page and up it, and both moved across the segment by one bow of
+  # up to the reach times `bowing`. A segment is sampled evenly in the curve's parameter, 10
+  # points an inch of segment rounded up and at least 3, so a roughness of 0 draws every pass
+  # straight along the segment. A line is a path of one segment; a ring is a path round its
+  # corners and back to the first, moved afresh there, so the loop need not quite close.
   #
   # An ellipse is each pass one stroke through vertices round its centre, each moved out or in by
   # up to its reach, which is in points per `roughness` whatever the ellipse's size, as
@@ -53,13 +52,12 @@ defmodule GigSketch.Rough do
 
   @points_per_inch 72.0
   @samples_per_inch 10
-  # Reaches in points per roughness times the square root of the line's length in inches,
-  # calibrated against ggsketch's level lines (the plan's "Wobble band").
-  @end_reach 3.3
-  @turn_reach 0.5
-  @bow_reach 3.5
-  # The three-quarter vertex's place along the line moves this far either side.
-  @along_reach 0.05
+  # A path's reach in points per roughness times the square root of a length in inches, and its
+  # controls' places along a segment and how far they slide either side, as fractions of it.
+  @reach 3.6
+  @controls [0.5, 0.75]
+  @slide 0.05
+  @fewest_samples 3
   # An ellipse's vertices' reach in points per roughness, the vertices per point of its
   # circumference, the fewest it takes, the samples between two vertices, and how far past a full
   # turn a stroke may run.
@@ -88,11 +86,8 @@ defmodule GigSketch.Rough do
   # A path through the points, each pass one stroke along all of it.
   @spec path([point()], settings(), :rand.state()) :: {[stroke()], :rand.state()}
   def path([_first | _rest] = points, %{passes: passes} = settings, random)
-      when is_integer(passes) and passes > 0 do
-    Enum.map_reduce(1..passes//1, random, fn _pass, random ->
-      path_stroke(points, settings, random)
-    end)
-  end
+      when is_integer(passes) and passes > 0,
+      do: path_strokes(points, settings, random)
 
   @doc false
   # A closed ring through the points, each pass one stroke round it and back to its start, the
@@ -101,71 +96,81 @@ defmodule GigSketch.Rough do
   def ring([first | _rest] = points, settings, random),
     do: path(points ++ [first], settings, random)
 
-  defp path_stroke(points, settings, random) do
+  # Each pass one stroke through the path's corners, moved once for every pass.
+  defp path_strokes(points, %{passes: passes} = settings, random) do
     case Enum.dedup(points) do
       [only] ->
-        {[float_point(only), float_point(List.last(points))], random}
+        stroke = [float_point(only), float_point(List.last(points))]
+        {List.duplicate(stroke, passes), random}
 
-      [first | rest] = corners ->
+      [_first | rest] = corners ->
         lengths = Enum.zip_with(corners, rest, &distance/2)
-        reaches = corner_reaches(lengths, settings.roughness)
-        {start_offset, random} = disc(hd(reaches), random)
+        {moved, random} = moved_corners(corners, lengths, settings.roughness, random)
 
-        {spans, random} =
-          [corners, rest, lengths, tl(reaches)]
-          |> Enum.zip_with(fn [from, to, length, reach] -> {from, to, length, reach} end)
-          |> Enum.flat_map_reduce(random, fn span, random ->
-            span_vertices(span, settings, random)
+        spans =
+          Enum.zip_with([corners, rest, moved, tl(moved), lengths], fn
+            [from, to, start, finish, length] -> {from, to, start, finish, length}
           end)
 
-        {joined(moved(first, start_offset), spans), random}
+        Enum.map_reduce(1..passes//1, random, fn _pass, random ->
+          pass_stroke(spans, settings, random)
+        end)
     end
   end
 
-  # Each segment splined on its own from the moved corner it starts at, sampled 10 times an inch,
-  # and the segments joined at their shared corners, so a corner stays a corner, as ggsketch's do.
-  defp joined(start, spans) do
-    {strokes, _end} =
-      Enum.map_reduce(spans, start, fn {[bow, turn, finish], length}, from ->
-        samples = max(2, round(length / @points_per_inch * @samples_per_inch))
-        {sample([from, bow, turn, finish], samples), finish}
-      end)
+  # One pass: each segment's curve in turn, each after the first without its start, which is the
+  # last one's end.
+  defp pass_stroke(spans, settings, random) do
+    {[first | others], random} =
+      Enum.map_reduce(spans, random, fn span, random -> segment(span, settings, random) end)
 
-    [first | rest] = strokes
-    first ++ Enum.flat_map(rest, &tl/1)
+    {first ++ Enum.flat_map(others, &tl/1), random}
   end
 
-  # How far each corner's end may move: as its segment's end, or at a corner between two, as the
-  # shorter's, so a short segment beside a long one keeps its size.
-  defp corner_reaches(lengths, roughness) do
-    reaches = Enum.map(lengths, fn length -> @end_reach * scale(length, roughness) end)
-    [hd(reaches) | Enum.zip_with(reaches, tl(reaches) ++ [List.last(reaches)], &min/2)]
+  # Each corner moved within its disc: an end's by its segment's length, a corner between two
+  # by the mean of theirs.
+  defp moved_corners(corners, lengths, roughness, random) do
+    means = Enum.zip_with(lengths, tl(lengths), fn before, beyond -> (before + beyond) / 2 end)
+    spans = [hd(lengths)] ++ means ++ [List.last(lengths)]
+
+    Enum.zip_with(corners, spans, fn corner, span -> {corner, span} end)
+    |> Enum.map_reduce(random, fn {corner, span}, random ->
+      {offset, random} = disc(@reach * scale(span, roughness), random)
+      {moved(corner, offset), random}
+    end)
   end
 
-  # One segment's vertices after its start, with its length: the bowed middle, the turned vertex
-  # three quarters along and its moved end; each reach in proportion to the square root of its
-  # length.
-  defp span_vertices(
-         {{from_x, from_y} = from, {to_x, to_y} = to, length, reach},
-         settings,
-         random
-       ) do
-    scale = scale(length, settings.roughness)
+  # One segment of a pass: the Bézier from its moved start to its moved end through its two
+  # controls, sampled evenly in the curve's parameter.
+  defp segment({{from_x, from_y} = from, {to_x, to_y}, start, finish, length}, settings, random) do
+    reach = @reach * scale(length, settings.roughness)
     along = {(to_x - from_x) / length, (to_y - from_y) / length}
     across = {-elem(along, 1), elem(along, 0)}
 
-    {finish_offset, random} = disc(reach, random)
-    {bow, random} = symmetric(@bow_reach * settings.bowing * scale, random)
-    {shift, random} = symmetric(@along_reach, random)
-    {turn, random} = symmetric(@turn_reach * scale, random)
+    {controls, random} =
+      Enum.map_reduce(@controls, random, fn place, random ->
+        {slide, random} = symmetric(@slide, random)
+        {jitter_x, random} = symmetric(reach, random)
+        {jitter_y, random} = symmetric(reach, random)
+        {moved(on_line(from, along, length * (place + slide)), {jitter_x, jitter_y}), random}
+      end)
 
-    {[
-       {[
-          moved(on_line(from, along, length * 0.5), scaled(across, bow)),
-          moved(on_line(from, along, length * (0.75 + shift)), scaled(across, turn)),
-          moved(to, finish_offset)
-        ], length}
-     ], random}
+    {bow, random} = symmetric(reach * settings.bowing, random)
+
+    [first_control, second_control] =
+      Enum.map(controls, fn control -> moved(control, scaled(across, bow)) end)
+
+    samples = max(@fewest_samples, ceil(length / @points_per_inch * @samples_per_inch))
+    {bezier(start, first_control, second_control, finish, samples), random}
+  end
+
+  defp bezier({x0, y0}, {x1, y1}, {x2, y2}, {x3, y3}, samples) do
+    Enum.map(0..(samples - 1)//1, fn index ->
+      t = index / (samples - 1)
+      rest = 1 - t
+      {a, b, c, d} = {rest ** 3, 3 * t * rest ** 2, 3 * t ** 2 * rest, t ** 3}
+      {a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3}
+    end)
   end
 
   defp scale(length, roughness), do: roughness * :math.sqrt(length / @points_per_inch)
@@ -250,19 +255,9 @@ defmodule GigSketch.Rough do
          :math.sqrt((3 * radius_x + radius_y) * (radius_x + 3 * radius_y)))
   end
 
-  @doc false
-  # A Catmull-Rom spline through the vertices, `count` points spread along it by each span's
-  # chord, its ends the first and last vertices; each end's missing neighbour is its neighbour
-  # reflected through it, so the spline leaves and reaches the ends along the first and last
-  # chords.
-  @spec sample([point()], pos_integer()) :: stroke()
-  def sample([first, second | _rest] = vertices, count) when is_integer(count) and count >= 2 do
-    [last, before_last | _rest] = Enum.reverse(vertices)
-    spline([reflected(second, first) | vertices] ++ [reflected(before_last, last)], count)
-  end
-
-  # The spline through all but the first and last vertices, which only steer its ends; with no
-  # length along it, each point is the first vertex, where the first span starts.
+  # A Catmull-Rom spline through all but the first and last vertices, which only steer its ends,
+  # `count` points spread along it by each span's chord; with no length along it, each point is
+  # the first vertex, where the first span starts.
   defp spline(padded, count) do
     spans = Enum.chunk_every(padded, 4, 1, :discard)
     chords = Enum.map(spans, fn [_before, start, finish, _after] -> distance(start, finish) end)
@@ -296,8 +291,6 @@ defmodule GigSketch.Rough do
          (3 * start - before - 3 * finish + beyond) * t * t * t)
   end
 
-  defp reflected({x, y}, {through_x, through_y}), do: {2 * through_x - x, 2 * through_y - y}
-
   defp distance({from_x, from_y}, {to_x, to_y}),
     do: :math.sqrt((to_x - from_x) ** 2 + (to_y - from_y) ** 2)
 
@@ -317,13 +310,12 @@ defmodule GigSketch.Rough do
     {(2 * value - 1) * reach, random}
   end
 
-  # An offset within a disc of the reach, its distance the 0.7th power of a uniform draw, so it
-  # gathers toward the centre as ggsketch's ends do: a uniform spread over the disc strays too
-  # far too often, a distance uniform along the radius too little.
+  # An offset within a disc of the reach, its distance uniform along the radius, so it gathers
+  # toward the centre as ggsketch's corners do.
   defp disc(reach, random) do
     {spread, random} = uniform(random)
     {angle, random} = uniform(random)
-    radius = reach * spread ** 0.7
+    radius = reach * spread
 
     {{radius * :math.cos(2 * :math.pi() * angle), radius * :math.sin(2 * :math.pi() * angle)},
      random}

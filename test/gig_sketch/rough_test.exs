@@ -26,22 +26,27 @@ defmodule GigSketch.RoughTest do
       refute first == second
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe6.R: at roughness 0 every stroke lies
-    # on the line whatever the bowing, two strokes of 10 points an inch.
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), wander/probe1.R and probe3.R: at roughness 0
+    # every stroke lies on the line whatever the bowing, from end to end, 10 points an inch; its
+    # points crowd toward its end, as a curve's whose controls lie half and three quarters along,
+    # each slid along with the seed, so two passes' points differ.
     test "at roughness 0 draws each pass straight from end to end, whatever the bowing" do
       settings = %{roughness: 0, bowing: 4, passes: 2}
 
-      {strokes, _random} =
+      {[first, second] = strokes, _random} =
         Rough.line({0.0, 0.0}, {3 * @inch, 0.0}, settings, Rough.random(1, :line))
 
-      assert length(strokes) == 2
-
-      for stroke <- strokes do
+      for [start, next | _rest] = stroke <- strokes do
         assert length(stroke) == 30
-        assert hd(stroke) == {0.0, 0.0}
+        assert start == {0.0, 0.0}
         assert_in_delta elem(List.last(stroke), 0), 3 * @inch, 1.0e-9
         assert Enum.all?(stroke, fn {_x, y} -> y == 0 end)
+
+        [last, before_last | _rest] = Enum.reverse(stroke)
+        assert elem(next, 0) - elem(start, 0) > elem(last, 0) - elem(before_last, 0)
       end
+
+      refute first == second
     end
 
     test "draws a line of no length as its one point, twice" do
@@ -49,28 +54,92 @@ defmodule GigSketch.RoughTest do
       assert strokes == [[{5.0, 6.0}, {5.0, 6.0}], [{5.0, 6.0}, {5.0, 6.0}]]
     end
 
-    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe5.R and probe6.R (wobble.py), level
-    # lines at roughness 1: a stroke's largest distance from a 1 in line is a median of 2.12 pt at
-    # bowing 1, an end's at most 3.21 pt; at 4 in, each doubles. Ours are matched by band.
-    test "strays as far as ggsketch's strokes, in proportion to the square root of the length" do
-      assert_in_delta median_deviation(@inch), 2.12, 2.12 * 0.15
-      assert_in_delta median_deviation(4 * @inch), 2 * 2.12, 2 * 2.12 * 0.15
-      assert farthest_end(@inch) <= 3.3
-      assert farthest_end(@inch) > 3.0
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), wander/probe1.R and probe5.R: a stroke has
+    # 10 points an inch of line, rounded up, and at least 3.
+    test "samples 10 points an inch of line, rounded up, and at least 3" do
+      settings = %{roughness: 0, bowing: 1, passes: 1}
+
+      for {inches, count} <- [{0.02, 3}, {0.31, 4}, {1.0, 10}, {3.137, 32}] do
+        {[stroke], _random} =
+          Rough.line({0.0, 0.0}, {inches * @inch, 0.0}, settings, Rough.random(1, :line))
+
+        assert {inches, length(stroke)} == {inches, count}
+      end
     end
 
-    # Golden: ggsketch 2.0.0, probe6.R: at bowing 2 the median is 3.67 pt, at 0 1.65 pt.
-    test "bows further with more bowing" do
-      assert_in_delta median_deviation(@inch, 2), 3.67, 3.67 * 0.15
-      assert_in_delta median_deviation(@inch, 0), 1.65, 1.65 * 0.15
-    end
-
-    test "strays along a slanted line as along a level one" do
+    test "draws a slanted line along its slant" do
       settings = %{roughness: 0, bowing: 1, passes: 1}
       {[stroke], _random} = Rough.line({1.0, 2.0}, {73.0, 74.0}, settings, Rough.random(1, :line))
 
-      assert length(stroke) == round(:math.sqrt(2) * 10)
+      assert length(stroke) == 15
       assert Enum.all?(stroke, fn {x, y} -> abs(y - x - 1) < 1.0e-9 end)
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), wander/probe1.R and probe7.R (prof.py),
+    # roughness 1, bowing 0: a stroke strays from its line a mean of 0.92 pt over the middle fifth
+    # of a 1 in line, 1.61 pt of a 3 in one and 2.29 pt of a 6 in one, in proportion to the
+    # square root of the length, and 1.76 pt over the first tenth of the 3 in one: as far along
+    # all of it, not pinned near its middle. Ours are matched by band.
+    test "strays as far as ggsketch's strokes along all of the line, as the root of its length" do
+      for {inches, golden} <- [{1, 0.92}, {3, 1.61}, {6, 2.29}] do
+        assert_in_delta wander(inches * @inch, 0, {0.4, 0.6}), golden, golden * 0.12
+      end
+
+      assert_in_delta wander(3 * @inch, 0, {-1, 0.1}), 1.76, 1.76 * 0.12
+    end
+
+    # Golden: ggsketch 2.0.0, wander/probe1.R: at bowing 1 a 3 in stroke strays a mean of 2.50 pt
+    # over 0.5 to 0.7 along it, where its bow is largest.
+    test "bows further with more bowing" do
+      assert_in_delta wander(3 * @inch, 1, {0.5, 0.7}), 2.5, 2.5 * 0.12
+    end
+
+    # Golden: ggsketch 2.0.0, wander/probe3.R and probe4.R (segs.py): every pass starts and ends on
+    # the same moved ends, which stray at most 3.6 pt × the square root of the length in inches
+    # (7.17 pt over 200 seeds at a path's end on a 4 in segment).
+    test "moves its ends once for every pass, within 3.6 pt times the root of the length" do
+      {strokes, _random} =
+        Enum.map_reduce(1..400, Rough.random(1, :ends), fn _line, random ->
+          Rough.line({0.0, 0.0}, {4 * @inch, 0.0}, @settings, random)
+        end)
+
+      for [first, second] <- strokes do
+        assert hd(first) == hd(second)
+        assert List.last(first) == List.last(second)
+      end
+
+      farthest =
+        strokes
+        |> Enum.map(fn [stroke, _second] -> distance(hd(stroke), {0.0, 0.0}) end)
+        |> Enum.max()
+
+      assert farthest <= 3.6 * 2 and farthest > 0.95 * 3.6 * 2
+    end
+  end
+
+  describe "path/3" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), wander/probe4.R (200 seeds): where a 4 in
+    # segment meets a 0.56 in one, the corner strays at most 5.40 and 5.43 pt, 3.6 pt × the square
+    # root of the two segments' mean length; the shorter's reach, 2.69 pt, or the longer's,
+    # 7.20 pt, is each far off. The corner is the 40th point, the first segment's last.
+    test "moves a corner as far as the root of its two segments' mean length allows" do
+      corners = [{0.0, 0.0}, {4 * @inch, 0.0}, {4.25 * @inch, 0.5 * @inch}, {8.25 * @inch, 36.0}]
+      settings = %{roughness: 1, bowing: 0, passes: 1}
+
+      {paths, _random} =
+        Enum.flat_map_reduce(1..400, Rough.random(1, :corner), fn _path, random ->
+          Rough.path(corners, settings, random)
+        end)
+
+      reach = 3.6 * :math.sqrt((4 + :math.sqrt(0.25 ** 2 + 0.5 ** 2)) / 2)
+
+      farthest =
+        paths
+        |> Enum.map(fn path -> path |> Enum.at(39) |> distance({4 * @inch, 0.0}) end)
+        |> Enum.max()
+
+      assert length(hd(paths)) == 84
+      assert farthest <= reach and farthest > 0.95 * reach
     end
   end
 
@@ -206,30 +275,10 @@ defmodule GigSketch.RoughTest do
     end
   end
 
-  describe "sample/2" do
-    test "starts and ends on the first and last vertices, with the points asked for" do
-      points = Rough.sample([{0, 0}, {10, 5}, {20, -5}, {30, 0}], 12)
-
-      assert length(points) == 12
-      assert hd(points) == {0.0, 0.0}
-      assert_in_delta elem(List.last(points), 0), 30, 1.0e-9
-      assert_in_delta elem(List.last(points), 1), 0, 1.0e-9
-    end
-
-    test "runs straight through vertices on a line" do
-      points = Rough.sample([{0, 0}, {10, 10}, {40, 40}], 7)
-      assert Enum.all?(points, fn {x, y} -> abs(x - y) < 1.0e-9 end)
-    end
-
-    test "repeats the one place of vertices all in one place" do
-      assert Rough.sample([{3, 4}, {3, 4}], 3) == [{3.0, 4.0}, {3.0, 4.0}, {3.0, 4.0}]
-    end
-  end
-
   # The tests above match the strokes' reach to ggsketch's by band; these pin each calibration and
   # the arithmetic it runs through, every stroke drawn from one seed. Golden: gig_sketch's own
   # strokes, `test/snapshots/rough_*.term`, moved only by a change made on purpose to a reach, a
-  # vertex count, the spline or the random draws' order, and rewritten then (`GigSketchTest.Snapshot`).
+  # sample count, the curve or the random draws' order, and rewritten then (`GigSketchTest.Snapshot`).
   describe "the strokes drawn from a seed" do
     test "along a slanted line" do
       assert_snapshot(
@@ -286,42 +335,26 @@ defmodule GigSketch.RoughTest do
 
       assert_snapshot("rough_loop", strokes(drawn))
     end
-
-    test "along splines, through repeated vertices and round a bend" do
-      assert_snapshot("rough_sample", [
-        Rough.sample([{0, 0}, {0, 0}, {10, 5}, {30, -5}, {30, -5}], 9),
-        Rough.sample([{0, 0}, {50, 10}, {20, 40}], 15)
-      ])
-    end
   end
 
   # The strokes a draw returns, without the random state it hands on.
   defp strokes({strokes, _random}), do: strokes
 
-  # The median over many level lines' strokes of each stroke's largest distance from its line.
-  defp median_deviation(length, bowing \\ 1) do
-    length
-    |> level_strokes(%{@settings | bowing: bowing})
-    |> Enum.map(fn stroke -> stroke |> Enum.map(fn {_x, y} -> abs(y) end) |> Enum.max() end)
-    |> median()
-  end
-
-  defp farthest_end(length) do
-    length
-    |> level_strokes(@settings)
-    |> Enum.flat_map(fn stroke -> [hd(stroke), List.last(stroke)] end)
-    |> Enum.map(fn {_x, y} -> abs(y) end)
-    |> Enum.max()
-  end
-
-  defp level_strokes(length, settings) do
+  # The mean distance from a level line of many strokes' points between two shares of its length.
+  defp wander(length, bowing, {from, to}) do
     {strokes, _random} =
       Enum.flat_map_reduce(1..400, Rough.random(1, :band), fn _line, random ->
-        Rough.line({0.0, 0.0}, {length, 0.0}, settings, random)
+        Rough.line({0.0, 0.0}, {length, 0.0}, %{@settings | bowing: bowing}, random)
       end)
 
-    strokes
+    distances =
+      for {x, y} <- Enum.concat(strokes), x >= from * length, x < to * length, do: abs(y)
+
+    Enum.sum(distances) / length(distances)
   end
+
+  defp distance({x, y}, {other_x, other_y}),
+    do: :math.sqrt((x - other_x) ** 2 + (y - other_y) ** 2)
 
   # The median over many circles' points of their distance from the median radius.
   defp radial_spread(radius) do

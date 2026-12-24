@@ -87,8 +87,7 @@ Where it differs:
   `annotate_sketch_arrow`.
 - A callout's `padding:` and `arrow_length:` are in millimetres; ggsketch's are in inches. An
   annotated callout is `annotate_sketch(plot, :callout, ...)`; there is no
-  `annotate_sketch_callout`. Its leader and box wander about a quarter less than ggsketch's: the
-  hand bows one long line less evenly than ggsketch does, an open item of the hand's own.
+  `annotate_sketch_callout`.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts and the rest).

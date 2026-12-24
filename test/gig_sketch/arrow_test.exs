@@ -93,6 +93,10 @@ defmodule GigSketch.ArrowTest do
 
   # How far a shaft's farthest point lies from the straight line through its ends, to the left of
   # the arrow as the page is read.
+  # A stroke's corners, without the point ggsketch draws halfway along each side, whose place along
+  # it moves with the seed even at roughness 0.
+  defp corners(points), do: Enum.take_every(points, 2)
+
   defp bulge(points) do
     {start_x, start_y} = List.first(points)
     {end_x, end_y} = List.last(points)
@@ -110,7 +114,7 @@ defmodule GigSketch.ArrowTest do
     # pass: each shaft's ends, how far it bows out, and its head's two wings either side of its tip,
     # each arrow bent by half its curvature of its length to its left, `:auto` 0.3 to the left of
     # one running right or straight up, to the right of one running left; each shaft 40 places along
-    # its curve, which ggsketch draws with a point halfway between each two, 79 in all.
+    # its curve, a point drawn halfway between each two, 79 in all, as ggsketch draws them.
     test "bends each arrow by its curvature, or by which way it runs" do
       cases = [
         {arrows(@arrows, @flat),
@@ -144,10 +148,10 @@ defmodule GigSketch.ArrowTest do
         assert length(drawn) == length(golden)
 
         Enum.zip_with(drawn, golden, fn [shaft, head], {start, finish, bulge, [wing, other]} ->
-          assert length(shaft) == 40
+          assert length(shaft) == 79
           assert near?(List.first(shaft), start) and near?(List.last(shaft), finish)
           assert abs(bulge(shaft) - bulge) < 0.1
-          assert all_near?(head, [wing, finish, other])
+          assert all_near?(corners(head), [wing, finish, other])
         end)
       end
     end
@@ -204,18 +208,18 @@ defmodule GigSketch.ArrowTest do
       wings = [{545.42, 391.85}, {545.42, 404.03}]
 
       assert [_shaft, open] = strokes(head.(:triangle_open))
-      assert all_near?(open, [{545.42, 391.85}, tip, {545.42, 404.03}])
+      assert all_near?(corners(open), [{545.42, 391.85}, tip, {545.42, 404.03}])
 
-      for {name, corners} <- [
+      for {name, golden} <- [
             triangle_filled: [{545.42, 391.85}, tip, {545.42, 404.03}, {545.42, 391.85}],
             barb: [tip | wings] |> List.insert_at(2, {540.47, 397.94}) |> Kernel.++([tip]),
             fishtail: [tip | wings] |> List.insert_at(2, {553.43, 397.94}) |> Kernel.++([tip])
           ] do
         svg = head.(name)
         assert [filled] = drawn(svg, "polygon", "fill: #000000")
-        assert all_near?(filled, corners)
+        assert all_near?(corners(filled), golden)
         assert [_shaft, outline] = strokes(svg)
-        assert all_near?(outline, corners)
+        assert all_near?(corners(outline), golden)
       end
 
       dot = head.(:dot)
@@ -241,7 +245,7 @@ defmodule GigSketch.ArrowTest do
 
       for {name, notch} <- [barb: {298.68, 228.87}, fishtail: {305.96, 218.14}] do
         assert [filled] = drawn(head.(name), "polygon", "fill: #000000")
-        assert all_near?(filled, [tip, {296.43, 221.36}, notch, {306.5, 228.19}, tip])
+        assert all_near?(corners(filled), [tip, {296.43, 221.36}, notch, {306.5, 228.19}, tip])
       end
 
       assert [{^tip, 6.48, _style}] = circles(head.(:dot))
@@ -258,7 +262,10 @@ defmodule GigSketch.ArrowTest do
           @across |> arrows([curvature: 0, ends: ends] ++ @flat) |> svg() |> strokes()
 
         assert length(heads) == length(golden)
-        assert Enum.all?(Enum.zip_with(heads, golden, &all_near?/2))
+
+        assert Enum.all?(
+                 Enum.zip_with(heads, golden, fn head, ends -> all_near?(corners(head), ends) end)
+               )
       end
     end
 
@@ -277,18 +284,18 @@ defmodule GigSketch.ArrowTest do
       [_short, short, _middling, middling, _long, long] =
         rows |> arrows([curvature: 0] ++ @flat) |> svg() |> strokes()
 
-      assert all_near?(short, [{191.87, 395.81}, {196.43, 397.94}, {191.87, 400.07}])
-      assert all_near?(middling, [{245.8, 269.21}, {258.85, 275.3}, {245.8, 281.38}])
-      assert all_near?(long, [{607.84, 146.57}, {620.89, 152.65}, {607.84, 158.74}])
+      assert all_near?(corners(short), [{191.87, 395.81}, {196.43, 397.94}, {191.87, 400.07}])
+      assert all_near?(corners(middling), [{245.8, 269.21}, {258.85, 275.3}, {245.8, 281.38}])
+      assert all_near?(corners(long), [{607.84, 146.57}, {620.89, 152.65}, {607.84, 158.74}])
 
       slanted = %{"x" => [1], "y" => [1], "xend" => [1.3], "yend" => [1.3]}
       [_shaft, slanted] = slanted |> arrows([curvature: 0] ++ @flat) |> svg() |> strokes()
-      assert all_near?(slanted, [{210.51, 365.0}, {221.4, 361.15}, {217.35, 371.96}])
+      assert all_near?(corners(slanted), [{210.51, 365.0}, {221.4, 361.15}, {217.35, 371.96}])
 
       long_only = %{"x" => [0.5], "y" => [3], "xend" => [4.5], "yend" => [3]}
       options = [curvature: 0, arrow_length: 2.54, arrow_angle: 40] ++ @flat
       [_shaft, set] = long_only |> arrows(options) |> svg() |> strokes()
-      assert all_near?(set, [{615.37, 148.02}, {620.89, 152.65}, {615.37, 157.28}])
+      assert all_near?(corners(set), [{615.37, 148.02}, {620.89, 152.65}, {615.37, 157.28}])
     end
   end
 
@@ -453,10 +460,13 @@ defmodule GigSketch.ArrowTest do
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe2.R: show.legend = FALSE unless given;
     # each key a wavy line through a tenth, four tenths, six tenths and nine tenths of its width, a
-    # twentieth above and below its middle, drawn in its line type, though the arrows are drawn
-    # solid.
+    # twentieth above and below its middle, a point halfway along each side, drawn in its line
+    # type, though the arrows are drawn solid.
     test "draws its keys only when show_legend: says so, each a wave in the key's line type" do
-      keys = fn svg -> svg |> strokes() |> Enum.filter(fn stroke -> length(stroke) == 4 end) end
+      keys = fn svg ->
+        for stroke <- strokes(svg), length(stroke) == 7, do: corners(stroke)
+      end
+
       unshown = @looked |> arrows([curvature: 0] ++ @flat, Map.put(@mapping, :color, :g)) |> svg()
       assert keys.(unshown) == []
       refute Map.has_key?(text_styles(unshown), "g")
@@ -480,7 +490,7 @@ defmodule GigSketch.ArrowTest do
                {696.94, 291.6}
              ])
 
-      assert drawn(svg, "polyline", "stroke-dasharray") == [dashed]
+      assert svg |> drawn("polyline", "stroke-dasharray") |> Enum.map(&corners/1) == [dashed]
 
       # Golden: probe3.R, a blank line type's key draws nothing.
       blank =
@@ -509,8 +519,8 @@ defmodule GigSketch.ArrowTest do
           )
           |> svg()
           |> polylines()
-          |> Enum.filter(fn {points, _style} -> length(points) == 4 end)
-          |> Enum.map(fn {points, _style} -> points end)
+          |> Enum.filter(fn {points, _style} -> length(points) == 7 end)
+          |> Enum.map(fn {points, _style} -> corners(points) end)
 
         assert all_near?(first_key, golden)
       end

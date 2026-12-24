@@ -7,7 +7,8 @@ defmodule GigSketch.CalloutTest do
   # gig_sketch's own geom, `GigSketch.SketchCallout`. Every golden is read from a drawing of
   # ggsketch's, named by the probe that drew it, at 10 in by 8 in on a panel running 0 to 5
   # across and 0 to 4 up, as these plots are; a change to how a box, leader or head is drawn moves
-  # them. ggsketch draws a point halfway between each two of a polyline's, which these leave out.
+  # them. A head's sides, a short leader and a key's square are each drawn with a point halfway
+  # along, whose place moves with the seed even at roughness 0, so these compare their corners.
 
   @notes %{
     "x" => [1.5, 3.5, 2.5],
@@ -65,16 +66,10 @@ defmodule GigSketch.CalloutTest do
   defp fills(svg, fill \\ "#FFFFFF"),
     do: for({points, style} <- shapes(svg, "polygon"), style =~ "fill: #{fill}", do: points)
 
-  # A box's extent, `{left, right, top, bottom}` on the page, and its outline's point nearest its
-  # bottom right corner, which its rounding moves in from the corner.
+  # A box's extent, `{left, right, top, bottom}` on the page, and its outline's points.
   defp box(points) do
     {xs, ys} = Enum.unzip(points)
-    {left, right, top, bottom} = {Enum.min(xs), Enum.max(xs), Enum.min(ys), Enum.max(ys)}
-
-    corner =
-      Enum.min_by(points, fn {x, y} -> :math.sqrt((right - x) ** 2 + (bottom - y) ** 2) end)
-
-    {{left, right, top, bottom}, corner}
+    {{Enum.min(xs), Enum.max(xs), Enum.min(ys), Enum.max(ys)}, points}
   end
 
   # Each label: its text, place and style.
@@ -87,20 +82,25 @@ defmodule GigSketch.CalloutTest do
     |> Enum.filter(fn {text, _place, _style} -> String.length(text) > 1 end)
   end
 
+  # A stroke's corners, each side's halfway point left out.
+  defp corners(points), do: Enum.take_every(points, 2)
+
   defp near?({x, y}, {golden_x, golden_y}),
     do: abs(x - golden_x) < 0.01 and abs(y - golden_y) < 0.01
 
   defp all_near?(points, golden),
     do: length(points) == length(golden) and Enum.all?(Enum.zip_with(points, golden, &near?/2))
 
+  # Whether a box spans the golden extent and its outline passes through the golden point on its
+  # bottom right corner's rounding, which moves in from the corner as the rounding grows.
   defp box_near?(
-         {{left, right, top, bottom}, corner},
+         {{left, right, top, bottom}, outline},
          {{gold_left, gold_right, gold_top, gold_bottom}, gold_corner}
        ),
        do:
          near?({left, right}, {gold_left, gold_right}) and
            near?({top, bottom}, {gold_top, gold_bottom}) and
-           near?(corner, gold_corner)
+           Enum.any?(outline, fn point -> near?(point, gold_corner) end)
 
   # How far a leader's farthest point lies from the straight line through its ends, to its left
   # as the page is read.
@@ -230,7 +230,7 @@ defmodule GigSketch.CalloutTest do
     # leader_curved and curved_neg at roughness 0 and one pass: each leader from where the line
     # from its box's centre to its target leaves the box, taken as square, to its target; an elbow
     # across to the target's x first; a curve 24 places along a quadratic Bézier bent to its left
-    # by half the curvature of its length, in points.
+    # by half the curvature of its length, in points, a point halfway between each two, 47 in all.
     test "runs from its box's edge to its target, straight, elbowed or curved" do
       for {options, golden} <- [
             {[], [{{251.88, 160.77}, 0.0}, {{485.15, 168.72}, 0.0}]},
@@ -273,7 +273,7 @@ defmodule GigSketch.CalloutTest do
         |> Enum.map(fn {points, _style} -> points end)
         |> Enum.filter(fn points -> length(points) > 3 and near?(List.last(points), @tip) end)
 
-      assert Enum.map(curved, &length/1) == [24, 24]
+      assert Enum.map(curved, &length/1) == [47, 47]
     end
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), edge.R and goldens.R's short_leader: a row
@@ -309,7 +309,8 @@ defmodule GigSketch.CalloutTest do
         |> svg()
         |> marks()
         |> Enum.map(fn {_element, points, _style} -> points end)
-        |> Enum.filter(fn points -> length(points) <= 3 end)
+        |> Enum.filter(fn points -> length(points) <= 5 end)
+        |> Enum.map(&corners/1)
 
       assert [
                near_leader,
@@ -340,8 +341,8 @@ defmodule GigSketch.CalloutTest do
 
       strokes =
         for {"polyline", points, _style} <- rows |> callouts(@flat) |> svg() |> marks(),
-            length(points) <= 3,
-            do: points
+            length(points) <= 5,
+            do: corners(points)
 
       assert [leader, head] = strokes
       assert all_near?(leader, [{398.55, 152.65}, {399.05, 152.65}])
@@ -361,7 +362,7 @@ defmodule GigSketch.CalloutTest do
       assert [leader, head] = strokes
       assert near?(List.first(leader), {259.59, 159.14})
       assert near?(List.last(leader), {296.31, 177.18})
-      assert all_near?(head, [{290.66, 170.17}, {296.31, 177.18}, {287.31, 177.0}])
+      assert all_near?(corners(head), [{290.66, 170.17}, {296.31, 177.18}, {287.31, 177.0}])
     end
   end
 
@@ -378,7 +379,8 @@ defmodule GigSketch.CalloutTest do
         |> svg()
         |> marks()
         |> Enum.map(fn {element, points, _style} -> {element, points} end)
-        |> Enum.filter(fn {_element, points} -> length(points) <= 4 end)
+        |> Enum.filter(fn {_element, points} -> length(points) <= 7 end)
+        |> Enum.map(fn {element, points} -> {element, corners(points)} end)
       end
 
       assert [{"polyline", open}, {"polyline", other}] = heads.([])
@@ -391,7 +393,7 @@ defmodule GigSketch.CalloutTest do
       assert all_near?(set, [{371.94, 329.46}, @tip, {364.28, 334.65}])
 
       assert [{"polyline", bar}, {"polyline", _other}] = heads.(arrow_head: :bar)
-      assert all_near?(bar, [{363.7, 341.71}, @tip, {378.72, 331.52}])
+      assert all_near?(bar, [{363.7, 341.71}, {378.72, 331.52}])
 
       filled_svg = @notes |> callouts([arrow_head: :triangle_filled] ++ @flat) |> svg()
 
@@ -399,7 +401,7 @@ defmodule GigSketch.CalloutTest do
                for(
                  {points, style} <- shapes(filled_svg, "polygon"),
                  style =~ "fill: #000000",
-                 do: points
+                 do: corners(points)
                )
 
       assert all_near?(filled, [{369.15, 323.82}, @tip, {360.08, 329.97}, {369.15, 323.82}])
@@ -419,8 +421,7 @@ defmodule GigSketch.CalloutTest do
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), r40.R, forty seeds at roughness 1 and two
     # passes: ggsketch's heads wander 0.30 pt from their lines on average, drawn at 0.6 of the
     # roughness, unbowed. Its leaders and boxes, drawn by hand as lines are, bowed 0.6, wander
-    # 1.9 pt and 0.37 pt; gig_sketch's hand bows a long line less evenly than ggsketch's, an open
-    # item of the hand's own, so these pin only that each is drawn twice and that bowing reaches it.
+    # 1.9 pt and 0.37 pt, and less unbowed.
     test "draws each stroke twice by hand, its head at 0.6 of its roughness, unbowed" do
       flat = @notes |> callouts(@flat) |> svg() |> marks()
 
@@ -446,6 +447,8 @@ defmodule GigSketch.CalloutTest do
       unbowed = wander.(bowing: 0)
 
       assert_in_delta bowed.head, 0.3, 0.1
+      assert_in_delta bowed.leader, 1.9, 0.4
+      assert_in_delta bowed.box, 0.37, 0.1
       assert_in_delta unbowed.head, bowed.head, 1.0e-9
       assert bowed.leader > unbowed.leader + 0.2
       assert bowed.box > unbowed.box + 0.05
@@ -631,8 +634,8 @@ defmodule GigSketch.CalloutTest do
       squares = fn svg ->
         for {points, style} <- shapes(svg, "polyline"),
             style =~ "stroke: #00BA38",
-            length(points) == 5,
-            do: points
+            length(points) == 9,
+            do: corners(points)
       end
 
       assert @notes |> callouts(@flat, colored) |> svg() |> squares.() == []
@@ -665,7 +668,7 @@ defmodule GigSketch.CalloutTest do
       [{_points, outline}] =
         for {points, style} <- shapes(faint, "polyline"),
             style =~ "stroke: #00BA38",
-            length(points) == 5,
+            length(points) == 9,
             do: {points, style}
 
       assert outline =~ "stroke-width: 1.07" and outline =~ "stroke-opacity: 0.50"
@@ -792,7 +795,7 @@ defmodule GigSketch.CalloutTest do
       assert near?(List.first(leader), {252.57, 160.77}) and
                near?(List.last(leader), {433.63, 397.94})
 
-      assert all_near?(head, [{430.86, 385.28}, {433.63, 397.94}, {422.15, 391.93}])
+      assert all_near?(corners(head), [{430.86, 385.28}, {433.63, 397.94}, {422.15, 391.93}])
     end
   end
 end

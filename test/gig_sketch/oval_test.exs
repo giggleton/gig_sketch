@@ -39,7 +39,8 @@ defmodule GigSketch.OvalTest do
     |> IO.iodata_to_binary()
   end
 
-  # Each polyline of ten points or more, a loop rather than a grid line or a tick, as its points.
+  # Each polyline of twenty points or more, a loop rather than a hatch line or a legend key's
+  # outline, as its points.
   defp loops(svg) do
     ~r/<polyline points='([^']*)'/
     |> Regex.scan(svg, capture: :all_but_first)
@@ -51,7 +52,7 @@ defmodule GigSketch.OvalTest do
         {String.to_float(x), String.to_float(y)}
       end)
     end)
-    |> Enum.filter(fn points -> length(points) >= 10 end)
+    |> Enum.filter(fn points -> length(points) >= 20 end)
   end
 
   describe "the layers' rows" do
