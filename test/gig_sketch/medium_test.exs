@@ -262,9 +262,14 @@ defmodule GigSketch.MediumTest do
     for {medium, across} <- [ink: 1.6, brush: 3.2], sketch <- [[], [roughness: 2]] do
       assert [
                %Circle{x: 30.0, y: 40.0, radius: radius, fill: "#123456", color: :none} = dot
-             ] = draw(%{@line | points: [place, place], opacity: 0.5}, medium, sketch)
+             ] =
+               draw(
+                 %{@line | points: [place, place], opacity: 0.5, stroke_width: 3.0},
+                 medium,
+                 sketch
+               )
 
-      assert_in_delta radius, across / 2, 1.0e-9
+      assert_in_delta radius, 3 * across / 2, 1.0e-9
       assert dot.fill_opacity == 0.5
     end
 
@@ -323,6 +328,20 @@ defmodule GigSketch.MediumTest do
       assert last.arrow == Mark.head(arrow(ends: :last), "#123456", 1.0)
     end
 
+    test "of a sloping line points along it" do
+      line = %{@line | points: [{0.0, 0.0}, {30.0, 40.0}]}
+      [first, last] = headed(line, arrow(ends: :both), :marker)
+
+      for {head, stub} <- [
+            {first, [{0.0, 0.0}, {0.06, 0.08}]},
+            {last, [{29.94, 39.92}, {30.0, 40.0}]}
+          ],
+          {{x, y}, {expected_x, expected_y}} <- Enum.zip(head.points, stub) do
+        assert_in_delta x, expected_x, 1.0e-6
+        assert_in_delta y, expected_y, 1.0e-6
+      end
+    end
+
     # Three pencil strokes a quarter opaque are 1 - 0.75³ opaque together.
     test "is in the line's look, as opaque as the ribbons together" do
       line = %{
@@ -364,7 +383,9 @@ defmodule GigSketch.MediumTest do
     test "is on no line without one, nor on a line of no length" do
       arrow = arrow(ends: :both)
       assert [%Polygon{}] = draw(@line, :ink, arrow: arrow)
-      assert headed(%{@line | points: [{1.0, 1.0}, {1.0, 1.0}]}, arrow, :ink) == []
+
+      place = %{@line | points: [{1.0, 1.0}, {1.0, 1.0}], arrow: Mark.head(arrow, "#123456", 1.0)}
+      assert [%Circle{}] = draw(place, :ink, arrow: arrow)
     end
 
     # A line whose colour changes along it is drawn in pieces, a head at the line's own ends alone.

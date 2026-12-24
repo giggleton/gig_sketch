@@ -171,7 +171,7 @@ defmodule GigSketch.Medium do
 
     Enum.map_reduce([0.0 | Enum.scan(lengths, &Kernel.+/2)], random, fn along, random ->
       {unit, random} = :rand.uniform_s(random)
-      width = width(ribbon, min(along / total, 1.0)) * (1 + ribbon.jitter * (2 * unit - 1))
+      width = width(ribbon, along / total) * (1 + ribbon.jitter * (2 * unit - 1))
       {width * stroke_width / 2, random}
     end)
   end
@@ -225,16 +225,12 @@ defmodule GigSketch.Medium do
   defp heads(line, arrow, layers) do
     {_ribbon, stroke} = List.last(layers)
     clear = Enum.reduce(layers, 1.0, fn {ribbon, _}, clear -> clear * (1 - ribbon.opacity) end)
+    places = Enum.dedup(stroke)
 
-    case Enum.dedup(stroke) do
-      [_only] ->
-        []
-
-      places ->
-        for {ends, [tip, behind | _rest]} <- [first: places, last: Enum.reverse(places)],
-            headed?(line, arrow, ends),
-            do: head(line, %{arrow | ends: ends}, tip, behind, (1 - clear) * line.opacity)
-    end
+    # A line of no length has one place, so no end to head.
+    for {ends, [tip, behind | _rest]} <- [first: places, last: Enum.reverse(places)],
+        headed?(line, arrow, ends),
+        do: head(line, %{arrow | ends: ends}, tip, behind, (1 - clear) * line.opacity)
   end
 
   defp headed?(line, arrow, ends) do
