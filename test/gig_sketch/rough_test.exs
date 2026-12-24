@@ -118,6 +118,14 @@ defmodule GigSketch.RoughTest do
   end
 
   describe "path/3" do
+    test "refuses no passes" do
+      random = Rough.random(1, :path)
+
+      assert_raise FunctionClauseError, fn ->
+        Rough.path([{0.0, 0.0}, {72.0, 0.0}], %{@settings | passes: 0}, random)
+      end
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), wander/probe4.R (200 seeds): where a 4 in
     # segment meets a 0.56 in one, the corner strays at most 5.40 and 5.43 pt, 3.6 pt × the square
     # root of the two segments' mean length; the shorter's reach, 2.69 pt, or the longer's,
