@@ -257,6 +257,9 @@ defmodule GigSketch.RoughnessTest do
 
       assert_roughnesses(bars(%{roughness: :doubt}), [0.01, 0.38, 0.75])
       assert_roughnesses(bars(%{roughness: :day}), [0.01, 0.38, 0.75])
+
+      circles = sketched(:geom_sketch_circle, %{x: :x, y: :y, r: :x, roughness: :doubt}, [])
+      assert_roughnesses(circles, [0.01, 0.38, 0.75])
       assert_roughnesses(scaled.([]), [0.01, 0.38, 0.75])
       assert_roughnesses(scaled.(range: {0, 3}), [0, 1.5, 3])
       assert_roughnesses(scaled.(limits: {0, 10}), [0.084, 0.232, 0.38])
@@ -295,18 +298,30 @@ defmodule GigSketch.RoughnessTest do
     end
 
     test "refuses a range that is no pair of numbers, 0 or more" do
-      for range <- [{-1, 2}, {0, -2}, {"a", 1}, {0, "b"}, [0, 1]] do
+      for range <- [{-1, 2}, {0, -1}, {"a", 1}, {0, "b"}, [0, 1]] do
         error =
           assert_raise NimbleOptions.ValidationError, fn ->
             GigSketch.scale_roughness_continuous(bars(), range: range)
           end
 
         assert {error.key, error.value} == {:range, range}
+        assert Exception.message(error) =~ inspect(range)
       end
 
       assert roughnesses(
                GigSketch.scale_roughness_continuous(bars(%{roughness: :doubt}), range: {2, 0})
              ) == [2.0, 1.0, 0.0]
+    end
+
+    test "refuses what is no plot, and options that are no list" do
+      for arguments <- [[%{}, []], [bars(), %{range: {0, 1}}]] do
+        error =
+          assert_raise FunctionClauseError, fn ->
+            apply(GigSketch, :scale_roughness_continuous, arguments)
+          end
+
+        assert {error.module, error.function} == {GigSketch, :scale_roughness_continuous}
+      end
     end
 
     test "refuses a palette and an option it does not know, and names itself" do
@@ -315,7 +330,7 @@ defmodule GigSketch.RoughnessTest do
           GigSketch.scale_roughness_continuous(bars(), palette: {:rescale, {0, 1}})
         end
 
-      assert Exception.message(error) =~ "GigSketch.scale_roughness_continuous/2"
+      assert Exception.message(error) =~ "GigSketch.scale_roughness_continuous/2 "
       assert Exception.message(error) =~ "palette:"
 
       assert_raise NimbleOptions.ValidationError, ~r/rnage/, fn ->
@@ -328,7 +343,7 @@ defmodule GigSketch.RoughnessTest do
           GigSketch.scale_roughness_continuous(bars(), labels: ["one"])
         end
 
-      assert Exception.message(error) =~ "GigSketch.scale_roughness_continuous/2"
+      assert Exception.message(error) =~ "GigSketch.scale_roughness_continuous/2 "
     end
   end
 
@@ -339,6 +354,7 @@ defmodule GigSketch.RoughnessTest do
       plot = bars(%{roughness: :doubt})
 
       refute titled.(plot)
+      refute titled.(GigSketch.scale_roughness_continuous(plot))
       refute titled.(GigSketch.scale_roughness_continuous(plot, range: {0, 2}))
       assert titled.(GigSketch.scale_roughness_continuous(plot, guide: :legend))
     end

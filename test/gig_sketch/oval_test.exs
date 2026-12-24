@@ -234,6 +234,33 @@ defmodule GigSketch.OvalTest do
 
       assert loops(svg(unwidthed)) == []
     end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), the spread in points of each outline at a
+    # roughness of 0 on a page 20 in square, coord_radial() and theme_void(). There a radius's end
+    # is off its middle both ways, and ggsketch takes the distance along the radius's own axis. An
+    # outline's points are spaced by its seed, so its spread is right only to within a few tenths.
+    test "under radial coordinates measures each radius along its own axis" do
+      rows = %{"x" => [1, 2, 4], "y" => [1, 3, 2], "a" => [0.5, 0.3, 0.6], "b" => [0.6, 0.5, 0.4]}
+
+      drawn =
+        [roughness: 0, n_passes: 1, fill: :none]
+        |> ellipses(rows)
+        |> Plot.coord_radial()
+        |> Plot.theme_void()
+        |> Giggly.to_svg(width: 1920, height: 1920)
+        |> IO.iodata_to_binary()
+        |> loops()
+
+      golden = [{41.1108, 112.765}, {328.668, 122.13}, {368.295, 58.8942}]
+      assert length(drawn) == length(golden)
+
+      Enum.zip_with(drawn, golden, fn points, {width, height} ->
+        {left, right} = points |> Enum.map(fn {x, _y} -> x end) |> Enum.min_max()
+        {top, bottom} = points |> Enum.map(fn {_x, y} -> y end) |> Enum.min_max()
+        assert_in_delta right - left, width, 2
+        assert_in_delta bottom - top, height, 2
+      end)
+    end
   end
 
   describe "the layers' options" do
