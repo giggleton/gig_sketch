@@ -40,10 +40,13 @@ The layers, each named for the Giggly function whose marks it draws:
   tail, drawn in no legend unless `show_legend:` says so;
 - callouts: `geom_sketch_callout/3`, each label in a rounded box with a leader, straight,
   elbowed or curved, to its target, drawn in no legend unless `show_legend:` says so;
+- brackets: `geom_sketch_bracket/3`, each across its `xmin` to its `xmax` at its `y`, tipped
+  down the page at both ends and labelled over its middle, drawn in no legend unless
+  `show_legend:` says so;
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,
-  circles, ellipses, arrows and callouts placed by values given in the call, each look one value or one per annotation, and
+  circles, ellipses, arrows, callouts and brackets placed by values given in the call, each look one value or one per annotation, and
   `annotate_sketch_underline/2`.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`, `n_passes:`
@@ -88,6 +91,9 @@ Where it differs:
 - A callout's `padding:` and `arrow_length:` are in millimetres; ggsketch's are in inches. An
   annotated callout is `annotate_sketch(plot, :callout, ...)`; there is no
   `annotate_sketch_callout`.
+- A bracket's `tip_length:` is a share of the panel's height, as ggsketch's is. An annotated
+  bracket is `annotate_sketch(plot, :bracket, ...)`, where ggsketch's `annotate_sketch()` takes no
+  bracket. A bracket missing its line type draws its label alone; ggsketch stops with an error.
 - Not yet: `roughness` mapped from the data, a line's `medium:`,
   `theme_sketch()`'s `dark` and `paper`, and
   ggsketch's layers of its own (pies, radar charts and the rest).

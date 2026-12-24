@@ -308,6 +308,26 @@ row with no target has no leader. Its layer is drawn in no legend unless `show_l
 |> Plot.ylim(0, 4)
 ```
 
+## Brackets
+
+`GigSketch.geom_sketch_bracket/3` draws each row as a bracket across its `xmin` to its `xmax` at
+its `y`, a tip running down the page from each end, `tip_length:` of the panel's height, and its
+`label`, where it has one, over its middle. Its layer is drawn in no legend unless `show_legend:`
+says so:
+
+```elixir
+%{
+  "xmin" => [1, 2.5, 0.5],
+  "xmax" => [2, 4.5, 4],
+  "y" => [3, 3, 1],
+  "label" => ["p < 0.05", "n.s.", "all"]
+}
+|> Plot.new(%{xmin: :xmin, xmax: :xmax, y: :y, label: :label})
+|> GigSketch.geom_sketch_bracket()
+|> Plot.xlim(0, 5)
+|> Plot.ylim(0, 4)
+```
+
 ## Areas
 
 `GigSketch.geom_sketch_area/3` hatches the area under each group's line, with no outline, as
@@ -689,6 +709,15 @@ mtcars
   yend: 11.2,
   leader: :elbow
 )
+```
+
+`:bracket` spans a stretch of the axis and names it:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.annotate_sketch(:bracket, xmin: 1.5, xmax: 2.5, y: 34, label: "the lightest")
 ```
 
 `GigSketch.annotate_sketch_underline/2` underlines by hand, here a note Giggly's own
