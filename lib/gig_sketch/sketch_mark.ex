@@ -195,7 +195,7 @@ defmodule GigSketch.SketchMark do
   defp marked([], _look, _context), do: []
 
   defp marked(ring, look, context) do
-    {width, line_type} = line(look)
+    {width, line_type} = line(look.line_width, look.line_type)
 
     [
       %{
@@ -208,20 +208,16 @@ defmodule GigSketch.SketchMark do
     ]
   end
 
-  # A mark's line, none where its width or its type is missing.
-  defp line(%{line_width: width, line_type: line_type}) when is_number(width),
-    do: {width, line_type}
-
-  defp line(_look), do: {0.0, :none}
+  # A line's width and type, a blank one where its width is missing.
+  defp line(width, line_type) when is_number(width), do: {width, line_type}
+  defp line(_missing, _line_type), do: {0.0, :none}
 
   # The ring's places in the panel's units.
   defp placed(ring, context) do
     {xs, ys} = Enum.unzip(ring)
-    placed = Context.transform(context, DataFrame.new(x: floats(xs), y: floats(ys)))
+    placed = Context.transform(context, DataFrame.new(x: xs, y: ys))
     Enum.zip(DataFrame.pull(placed, :x), DataFrame.pull(placed, :y))
   end
-
-  defp floats(values), do: Enum.map(values, fn value -> value / 1 end)
 
   # ggsketch's key (`GigSketch.KeySquare`): a square drawn by hand with the layer's strokes, filled
   # as the layer's marks are, its hachure lines 0.22 in apart, outlined in the key's line type.
@@ -230,7 +226,7 @@ defmodule GigSketch.SketchMark do
   def draw_key(sketch, key) do
     {fill, fill_opacity} = looked(Map.fetch!(key, :fill), Map.fetch!(key, :alpha))
     {color, color_opacity} = looked(Map.fetch!(key, :color), Map.fetch!(key, :alpha))
-    width = millimetres(Map.fetch!(key, :linewidth))
+    {width, line_type} = line(Map.fetch!(key, :linewidth), Map.fetch!(key, :linetype))
 
     [
       %KeySquare{
@@ -239,7 +235,7 @@ defmodule GigSketch.SketchMark do
         color: color,
         color_opacity: color_opacity,
         stroke_width: width * @line_points_per_millimetre,
-        dashes: Mark.line_dashes(Map.fetch!(key, :linetype), width),
+        dashes: Mark.line_dashes(line_type, width),
         sketch: %{sketch | hachure_gap: @key_gap}
       }
     ]
@@ -250,10 +246,7 @@ defmodule GigSketch.SketchMark do
   @doc false
   @spec key_size(map()) :: {float(), float()}
   def key_size(key) do
-    side = millimetres(Map.fetch!(key, :linewidth)) * @points_per_millimetre
-    {side, side}
+    {width, _line_type} = line(Map.fetch!(key, :linewidth), Map.fetch!(key, :linetype))
+    {width * @points_per_millimetre, width * @points_per_millimetre}
   end
-
-  defp millimetres(value) when is_number(value), do: value
-  defp millimetres(_missing), do: 0.0
 end

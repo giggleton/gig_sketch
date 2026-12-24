@@ -3,6 +3,7 @@ defmodule GigSketch.MarkTest do
 
   alias Giggly.DataFrame
   alias Giggly.Plot
+  alias GigSketch.BoundaryRing
 
   # The marks round groups, geom_sketch_mark_circle/3, _ellipse/3, _rect/3 and _hull/3, drawn by
   # gig_sketch's own geom, `GigSketch.SketchMark`. Every golden is ggsketch 2.0.0's (ggplot2 4.0.3,
@@ -18,6 +19,20 @@ defmodule GigSketch.MarkTest do
   @upright [{4, 2}, {4, 5}]
   @same [{4, 4}, {4, 4}]
   @flat [roughness: 0, n_passes: 1]
+
+  # A position needing the extent a mark's setup writes, moving nothing.
+  defmodule Extents do
+    use Giggly.Position
+
+    defstruct []
+
+    @impl Giggly.Position
+    def required_aesthetics(_extents),
+      do: Enum.map([:xmin, :xmax, :ymin, :ymax], fn name -> {name, "it reads it"} end)
+
+    @impl Giggly.Position
+    def compute_layer(_extents, frame, _axis_types), do: frame
+  end
 
   defp mark(plot, shape, options) do
     case shape do
@@ -144,9 +159,16 @@ defmodule GigSketch.MarkTest do
           do: assert_near(points |> plot() |> mark(shape, expand: 0) |> extent(), golden, 1.0e-6)
     end
 
-    test "are left to the points by a hull" do
+    test "are left to the points by a hull, which writes a position no extent to read" do
       frame = @quad |> plot() |> mark(:hull, []) |> Giggly.layer_data()
       refute :xmin in DataFrame.names(frame)
+
+      for shape <- [:circle, :ellipse, :rect],
+          do: assert(@quad |> plot() |> mark(shape, position: Extents) |> extent() |> Enum.all?())
+
+      assert_raise ArgumentError, ~r/xmin/, fn ->
+        @quad |> plot() |> mark(:hull, position: Extents) |> Giggly.layer_data()
+      end
     end
 
     test "cover each group's own mark, 0.05 larger unless told" do
@@ -181,6 +203,65 @@ defmodule GigSketch.MarkTest do
     end
   end
 
+  describe "a ring" do
+    test "goes anticlockwise, a rectangle's from its bottom left, an oval's from its right" do
+      assert BoundaryRing.ring(:rect, [{6, 2}, {2, 4}], 0) ==
+               [{2.0, 2.0}, {6.0, 2.0}, {6.0, 4.0}, {2.0, 4.0}]
+
+      assert [{right, 3.0}, {next, above} | _rest] =
+               BoundaryRing.ring(:ellipse, [{6, 2}, {2, 4}], 0)
+
+      assert_in_delta right, 4 + 2 * :math.sqrt(2), 1.0e-9
+      assert next < right and above > 3
+    end
+
+    # Golden: probe5.R's chull() of fourteen places drawn at random, rounded: small, and some of
+    # them negative, so a corner that turns only a little is kept.
+    test "round a hull is its corners, from the leftmost" do
+      points = [
+        {-0.18, 0.1},
+        {-0.25, 0.11},
+        {-0.11, 0.16},
+        {-0.14, 0.1},
+        {-0.04, 0.09},
+        {-0.13, 0.09},
+        {-0.33, 0.18},
+        {-0.22, 0.11},
+        {-0.01, 0.17},
+        {-0.02, 0.16},
+        {-0.14, 0.13},
+        {-0.2, 0.09},
+        {-0.16, 0.16},
+        {-0.2, 0.15}
+      ]
+
+      corners = [{-0.33, 0.18}, {-0.25, 0.11}, {-0.2, 0.09}, {-0.04, 0.09}, {-0.01, 0.17}]
+      ring = BoundaryRing.ring(:hull, points, 0)
+
+      assert_near(
+        Enum.flat_map(ring, &Tuple.to_list/1),
+        Enum.flat_map(corners, &Tuple.to_list/1),
+        1.0e-9
+      )
+    end
+
+    test "round a hull leaves out points inside it, on its edges and given twice" do
+      square = [{0, 0}, {2, 0}, {4, 0}, {4, 4}, {0, 4}, {2, 2}, {0, 0}, {0.0, 4.0}]
+
+      assert BoundaryRing.ring(:hull, square, 0) == [
+               {0.0, 0.0},
+               {4.0, 0.0},
+               {4.0, 4.0},
+               {0.0, 4.0}
+             ]
+    end
+
+    # Golden: probe5.R's same3 draws nothing.
+    test "is none round a hull's points all at one place" do
+      assert BoundaryRing.ring(:hull, [{0, 4}, {0.0, 4.0}, {0, 4}], 0) == []
+    end
+  end
+
   describe "a mark" do
     # Golden: probe1.R's drawings of the skewed points and the quadrilateral's.
     test "is drawn round its points: a rectangle's corners, a hull's, an oval's right" do
@@ -205,15 +286,6 @@ defmodule GigSketch.MarkTest do
       assert length(places) == 127
     end
 
-    test "round a hull leaves out points inside it, on its edges and drawn twice" do
-      square = [{2, 2}, {4, 2}, {6, 2}, {6, 6}, {2, 6}, {4, 4}, {2, 2}, {2.0, 6.0}]
-      plain = [{2, 2}, {6, 2}, {6, 6}, {2, 6}]
-      options = [expand: 0.1] ++ @flat
-
-      assert square |> plot() |> mark(:hull, options) |> svg() ==
-               plain |> plot() |> mark(:hull, options) |> svg()
-    end
-
     test "is not drawn round too few points" do
       for {shape, points} <- [
             {:circle, [{4, 4}]},
@@ -222,7 +294,7 @@ defmodule GigSketch.MarkTest do
             {:hull, [{3, 3}, {5, 4}]},
             {:hull, [{4, 4}, {4, 4}, {4, 4}]}
           ],
-          do: assert(points |> plot() |> mark(shape, []) |> svg() |> outlines() == [])
+          do: refute(points |> plot() |> mark(shape, []) |> svg() =~ "<polyline")
     end
 
     test "round three points in a line is a hull there and back" do
@@ -278,10 +350,12 @@ defmodule GigSketch.MarkTest do
       refute svg =~ "#FFD700"
     end
 
-    test "is a black outline 0.5 mm wide and no fill unless given" do
+    test "is a solid, opaque black outline 0.5 mm wide and no fill unless given" do
       svg = @three |> plot() |> mark(:rect, n_passes: 1) |> svg()
       assert [{_places, style}] = outlines(svg)
       assert style =~ "stroke-width: 1.07; stroke: #000000; "
+      refute style =~ "stroke-dasharray"
+      refute style =~ "stroke-opacity"
       assert length(Regex.scan(~r/<polyline/, svg)) == 1
     end
 
@@ -293,6 +367,40 @@ defmodule GigSketch.MarkTest do
       assert style =~ "stroke-width: 2.13; stroke: #000000; stroke-opacity: 0.50;"
       assert style =~ "stroke-dasharray"
       assert svg =~ "fill: #FF0000; fill-opacity: 0.50;"
+    end
+
+    # Golden: probe5.R's lwNA: the fill's lines alone. ggsketch stops at a missing line type, which
+    # is drawn the same here.
+    test "has its fill alone where its row is missing its width or its line type" do
+      for aesthetic <- [:linewidth, :linetype] do
+        svg =
+          %{"x" => [3, 5, 4], "y" => [3, 3, 5], "line" => [nil, nil, nil]}
+          |> Plot.new(%{aesthetic => :line, x: :x, y: :y})
+          |> GigSketch.geom_sketch_mark_rect([fill: "#FF0000"] ++ @flat)
+          |> Plot.scale_linewidth_identity()
+          |> Plot.scale_linetype_identity()
+          |> svg()
+
+        refute svg =~ "stroke: #000000"
+        assert svg =~ "stroke: #FF0000"
+      end
+    end
+
+    test "is as rough, as bowed and as many strokes as ggsketch's unless told" do
+      told = [expand: 0.05, roughness: 1, bowing: 1, n_passes: 2, seed: 1, fill: "#FF0000"]
+
+      for shape <- [:circle, :ellipse, :rect, :hull] do
+        assert @quad |> plot() |> mark(shape, fill: "#FF0000") |> svg() ==
+                 @quad |> plot() |> mark(shape, told) |> svg()
+      end
+    end
+
+    test "is drawn in its group's order, however many groups" do
+      points = for group <- 1..40, place <- [0, 1], do: {group / 5 + place / 10, 2 + place, group}
+      svg = points |> plot() |> mark(:rect, @flat) |> svg()
+      lefts = Enum.map(outlines(svg), fn {places, _style} -> places |> hd() |> elem(0) end)
+      assert length(lefts) == 40
+      assert lefts == Enum.sort(lefts)
     end
 
     test "has no outline where its line is blank, its fill still drawn" do
@@ -328,12 +436,43 @@ defmodule GigSketch.MarkTest do
                  length(places) == 9 and style =~ "stroke-width: 2.13;" and
                    style =~ "stroke-dasharray" and style =~ "stroke-opacity: 0.50"
                end)
+
+      assert svg =~
+               "696.59,267.76 ' style='stroke-width: 1.07; stroke: #F8766D; stroke-opacity: 0.50;"
     end
 
     # Golden: probe3.R's key_wide.
     test "grows with a line wider than the key" do
       svg = legend(linewidth: 8)
       assert svg =~ ~r/x='675\.99' y='260\.29' width='22\.68' height='22\.68'/
+    end
+
+    # Golden: probe5.R's key20: a key large enough for two of its lines, 0.22 in apart.
+    test "is hatched 0.22 in apart" do
+      svg = legend(linewidth: 20)
+      assert svg =~ "points='648.78,276.16 691.86,233.07 '"
+      assert svg =~ "points='648.78,253.76 669.46,233.07 '"
+    end
+
+    # Golden: probe6.R: a missing value's key, its width missing, is its hatch line alone.
+    test "has no outline, and needs no more room, where its line's width is missing" do
+      svg =
+        %{
+          "x" => [1, 3, 2, 6, 9, 8],
+          "y" => [1, 2, 3, 5, 6, 7],
+          "g" => ["a", "a", "a", nil, nil, nil]
+        }
+        |> Plot.new(%{x: :x, y: :y, linewidth: :g, color: :g})
+        |> GigSketch.geom_sketch_mark_rect([fill: "#FF0000"] ++ @flat)
+        |> Plot.scale_linewidth_manual(values: [1])
+        |> drawn()
+
+      assert svg =~ "points='676.13,298.17 689.26,285.04 '"
+
+      assert [{places, _style}] =
+               svg |> outlines() |> Enum.filter(fn {places, _style} -> length(places) == 9 end)
+
+      assert_in_delta elem(hd(places), 1), (576 - 280.89) / 72, 0.0001
     end
 
     test "has no outline where its line is blank, and is filled as the marks are" do
@@ -357,7 +496,7 @@ defmodule GigSketch.MarkTest do
         @three |> plot() |> mark(shape, corner_radius: 0.5)
       end
 
-      assert_raise ArgumentError, ~r/geom_sketch_mark_#{shape}.*y/s, fn ->
+      assert_raise ArgumentError, ~r/GigSketch\.geom_sketch_mark_#{shape}\/3\b.*y/s, fn ->
         %{"x" => [1, 2]} |> Plot.new(%{x: :x}) |> mark(shape, []) |> Giggly.to_svg()
       end
     end

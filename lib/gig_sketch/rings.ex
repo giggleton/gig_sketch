@@ -27,7 +27,7 @@ defmodule GigSketch.Rings do
       shapes =
         Enum.map(drawing.rings, fn ring ->
           {fill, fill_opacity} = ring.fill
-          {color, color_opacity} = outline(ring)
+          {color, color_opacity} = ring.outline
 
           %Polygon{
             points: Enum.map(ring.places, fn {x, y} -> {x * width, y * height} end),
@@ -42,9 +42,5 @@ defmodule GigSketch.Rings do
 
       Sketch.restyle(drawing.sketch, shapes, size)
     end
-
-    # A blank line draws no outline.
-    defp outline(%{dashes: :blank}), do: {:none, 0.0}
-    defp outline(ring), do: ring.outline
   end
 end

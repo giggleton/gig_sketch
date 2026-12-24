@@ -32,8 +32,6 @@ defmodule GigSketch.KeySquare do
   @doc false
   @spec draw(t(), {float(), float()}) :: [Giggly.Drawing.t()]
   def draw(%__MODULE__{} = key, {width, height} = size) do
-    {color, color_opacity} = outline(key)
-
     square = %Rectangle{
       xmin: @near * width,
       xmax: @far * width,
@@ -41,16 +39,12 @@ defmodule GigSketch.KeySquare do
       ymax: @far * height,
       fill: key.fill,
       fill_opacity: key.fill_opacity,
-      color: color,
-      color_opacity: color_opacity,
+      color: key.color,
+      color_opacity: key.color_opacity,
       stroke_width: key.stroke_width,
       dashes: key.dashes
     }
 
     Sketch.restyle(key.sketch, [square], size)
   end
-
-  # A blank line draws no outline.
-  defp outline(%{dashes: :blank}), do: {:none, 0.0}
-  defp outline(key), do: {key.color, key.color_opacity}
 end
