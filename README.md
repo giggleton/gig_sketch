@@ -43,6 +43,9 @@ The layers, each named for the Giggly function whose marks it draws:
 - brackets: `geom_sketch_bracket/3`, each across its `xmin` to its `xmax` at its `y`, tipped
   down the page at both ends and labelled over its middle, drawn in no legend unless
   `show_legend:` says so;
+- marks round groups: `geom_sketch_mark_circle/3`, `geom_sketch_mark_ellipse/3`,
+  `geom_sketch_mark_rect/3` and `geom_sketch_mark_hull/3`, one round each group's points, a little
+  larger than they need (`expand:`);
 - summaries: `geom_sketch_boxplot/3`, `geom_sketch_crossbar/3`, `geom_sketch_errorbar/3`,
   `geom_sketch_linerange/3`, `geom_sketch_pointrange/3` and `geom_sketch_smooth/3`;
 - annotations: `annotate_sketch/3`, points, lines, paths, segments, rectangles, polygons,

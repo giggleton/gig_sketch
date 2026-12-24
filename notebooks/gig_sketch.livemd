@@ -328,6 +328,37 @@ says so:
 |> Plot.ylim(0, 4)
 ```
 
+## Marks round groups
+
+`GigSketch.geom_sketch_mark_ellipse/3` draws an ellipse round each group's points, here each
+species', in the group's own colour. `expand:` says how much larger than its points a mark is:
+
+```elixir
+flowers = %{
+  "length" => [1.4, 1.3, 1.7, 1.0, 1.9, 4.7, 4.5, 3.3, 4.6, 5.1, 6.0, 5.1, 6.9, 5.0, 5.6],
+  "width" => [0.2, 0.4, 0.5, 0.2, 0.4, 1.4, 1.5, 1.0, 1.3, 1.6, 2.5, 1.9, 2.3, 1.5, 1.4],
+  "species" =>
+    List.duplicate("setosa", 5) ++
+      List.duplicate("versicolor", 5) ++ List.duplicate("virginica", 5)
+}
+
+flowers
+|> Plot.new(%{x: :length, y: :width, color: :species})
+|> GigSketch.geom_sketch_mark_ellipse(%{fill: :species}, alpha: 0.5)
+|> GigSketch.geom_sketch_point()
+```
+
+`GigSketch.geom_sketch_mark_circle/3` and `GigSketch.geom_sketch_mark_rect/3` draw a circle and a
+rectangle instead, and `GigSketch.geom_sketch_mark_hull/3` an outline round each group's outermost
+points. Without a `fill` a mark is an outline alone:
+
+```elixir
+flowers
+|> Plot.new(%{x: :length, y: :width, color: :species})
+|> GigSketch.geom_sketch_mark_hull(expand: 0.15)
+|> GigSketch.geom_sketch_point()
+```
+
 ## Areas
 
 `GigSketch.geom_sketch_area/3` hatches the area under each group's line, with no outline, as

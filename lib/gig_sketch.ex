@@ -11,11 +11,13 @@ defmodule GigSketch do
   `geom_sketch_segment/3`, `geom_sketch_curve/3`, `geom_sketch_contour/3`), reference lines
   (`geom_sketch_abline/3`, `geom_sketch_hline/3`, `geom_sketch_vline/3`), points and dots as loops
   (`geom_sketch_point/3`, `geom_sketch_jitter/3`, `geom_sketch_dotplot/3`), circles and
-  ellipses (`geom_sketch_circle/3`, `geom_sketch_ellipse/3`) and summaries (`geom_sketch_boxplot/3`,
+  ellipses (`geom_sketch_circle/3`, `geom_sketch_ellipse/3`), marks round each group's points
+  (`geom_sketch_mark_circle/3`, `geom_sketch_mark_ellipse/3`, `geom_sketch_mark_rect/3`,
+  `geom_sketch_mark_hull/3`) and summaries (`geom_sketch_boxplot/3`,
   `geom_sketch_errorbar/3`, `geom_sketch_smooth/3`), and `annotate_sketch/3` and
   `annotate_sketch_underline/2` draw annotations by hand. Each adds a layer to a `Giggly.Plot`, through
   `Giggly.Plot.layer/3`, drawn as Giggly's own geom of that kind draws it and then by hand (a
-  circle or an ellipse, which Giggly draws none of, by hand alone), so it
+  circle, an ellipse or a mark round a group, which Giggly draws none of, by hand alone), so it
   takes Giggly's own options for the marks (`fill:`, `alpha:`, `colour:`, `linewidth:`,
   `position:`), and `stat:`, a stat in place of its own, beside its own, checked as Giggly checks
   its own layers'. `theme_sketch/2` draws everything but the marks on cream paper, its frame by
@@ -354,6 +356,116 @@ defmodule GigSketch do
     components = {:identity, GigSketch.SketchBracket}
     options = Keyword.put_new(options, :show_legend, false)
     layer(plot, mapping, options, components, "GigSketch.geom_sketch_bracket/3")
+  end
+
+  @doc """
+  Adds a layer of circles drawn by hand, one round each group's points; the axes cover each circle
+  whole.
+
+  It needs `:x` and `:y`, and takes `expand:`, how much larger each circle is than the one that
+  just holds its points' extent, `0.05` unless given, and the hand's and the fill's options, beside
+  Giggly's options for the marks. Map `:color`, `:fill` or `:group` to say which points go
+  together. A circle is drawn in its group's first row's looks, a black outline 0.5 mm wide unless
+  given, and filled only where the row has a `fill`, by `fill_style:`.
+
+  A circle is as wide as it is tall in the axes' units, so it is round only where both axes are
+  scaled alike, as `Giggly.Plot.coord_fixed/2` scales them; `geom_sketch_mark_ellipse/3` follows
+  each axis instead. A row missing its `x` or `y` is left out, and a group of one point has no
+  circle.
+
+      iex> frame =
+      ...>   %{"x" => [3, 5, 4], "y" => [3, 3, 5]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_mark_circle(expand: 0)
+      ...>   |> Giggly.layer_data()
+      iex> frame |> Giggly.DataFrame.pull(:xmax) |> hd() |> Float.round(3)
+      5.414
+  """
+  @spec geom_sketch_mark_circle(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_mark_circle(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_mark_circle(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_mark_circle(plot, %{}, options)
+
+  def geom_sketch_mark_circle(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchMarkCircle}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_mark_circle/3")
+  end
+
+  @doc """
+  Adds a layer of ellipses drawn by hand, one round each group's points, through the corners of
+  their extent; the axes cover each ellipse whole.
+
+  It needs and takes what `geom_sketch_mark_circle/3` does, drawing each ellipse as it draws a
+  circle.
+
+      iex> frame =
+      ...>   %{"x" => [2, 7, 4], "y" => [3, 4, 3.8]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_mark_ellipse(expand: 0)
+      ...>   |> Giggly.layer_data()
+      iex> frame |> Giggly.DataFrame.pull(:ymax) |> hd() |> Float.round(3)
+      4.207
+  """
+  @spec geom_sketch_mark_ellipse(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_mark_ellipse(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_mark_ellipse(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_mark_ellipse(plot, %{}, options)
+
+  def geom_sketch_mark_ellipse(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchMarkEllipse}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_mark_ellipse/3")
+  end
+
+  @doc """
+  Adds a layer of rectangles drawn by hand, one round each group's points; the axes cover each
+  rectangle whole.
+
+  It needs and takes what `geom_sketch_mark_circle/3` does, drawing each rectangle as it draws a
+  circle.
+
+      iex> frame =
+      ...>   %{"x" => [2, 6, 4], "y" => [3, 5, 4]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_mark_rect(expand: 0.5)
+      ...>   |> Giggly.layer_data()
+      iex> {hd(Giggly.DataFrame.pull(frame, :xmin)), hd(Giggly.DataFrame.pull(frame, :xmax))}
+      {1.0, 7.0}
+  """
+  @spec geom_sketch_mark_rect(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_mark_rect(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_mark_rect(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_mark_rect(plot, %{}, options)
+
+  def geom_sketch_mark_rect(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchMarkRect}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_mark_rect/3")
+  end
+
+  @doc """
+  Adds a layer of outlines drawn by hand, one round each group's outermost points, the group's
+  convex hull.
+
+  It needs and takes what `geom_sketch_mark_circle/3` does, drawing each hull as it draws a
+  circle, `expand:` moving each corner that share farther from the corners' mean. The axes cover
+  the points and not the outline, so a large `expand:` can take a corner past the panel's edge,
+  where it is cut off. A group of fewer than three points has no hull.
+  """
+  @spec geom_sketch_mark_hull(Plot.t(), mapping() | keyword(), keyword()) :: Plot.t()
+  def geom_sketch_mark_hull(plot, mapping_or_options \\ %{}, options \\ [])
+
+  def geom_sketch_mark_hull(%Plot{} = plot, options, []) when is_list(options),
+    do: geom_sketch_mark_hull(plot, %{}, options)
+
+  def geom_sketch_mark_hull(%Plot{} = plot, mapping, options)
+      when is_map(mapping) and is_list(options) do
+    components = {:identity, GigSketch.SketchMarkHull}
+    layer(plot, mapping, options, components, "GigSketch.geom_sketch_mark_hull/3")
   end
 
   @doc """
