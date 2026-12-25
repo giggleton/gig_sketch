@@ -36,16 +36,26 @@ defmodule GigSketch.SketchPaperTest do
              ]
     end
 
-    test "has no line on its far edges" do
-      # 0.6 in is five of a graph's spacings, so its fifth line would lie on the edge.
-      square = %{@square | xmax: 53.2, ymax: 63.2}
+    test "has no line on its far edges, and one half a point short of them" do
+      # Five of a graph's spacings are 43.2 points and two of a notebook's 40.32, so the last line of
+      # each would lie on the edge.
+      spaced = [8.64, 17.28, 25.92, 34.56]
 
-      assert Enum.map(ruling(:graph, square), fn {way, place, _color, _width} -> {way, place} end) ==
-               for(
-                 way <- [:upright, :level],
-                 place <- [8.64, 17.28, 25.92, 34.56],
-                 do: {way, place}
-               )
+      for {panel, strong} <- [
+            {%{@square | xmax: 53.2, ymax: 63.2}, []},
+            {%{@square | xmax: 53.7, ymax: 63.7}, [43.2]}
+          ] do
+        assert places(:graph, panel) ==
+                 for(
+                   places <- [spaced, strong],
+                   way <- [:upright, :level],
+                   place <- places,
+                   do: {way, place}
+                 )
+      end
+
+      assert [{:level, 20.16}, {:upright, _margin}] =
+               places(:notebook, %{@square | ymax: 60.32})
     end
 
     test "is cut to a polygon's outline" do
@@ -79,6 +89,12 @@ defmodule GigSketch.SketchPaperTest do
              |> Enum.uniq() == [{0.504, "#B8B8B8", :none}]
     end
 
+    test "has no dot on its far edges" do
+      panel = %{@square | xmax: 35.92, ymax: 45.92}
+      [^panel | dots] = restyled(:dotted, panel)
+      assert Enum.map(dots, fn dot -> rounded({dot.x - 10, dot.y - 20}) end) == [{12.96, 12.96}]
+    end
+
     test "leaves out a dot outside a polygon" do
       triangle = %Polygon{points: [{0.0, 0.0}, {36.0, 0.0}, {0.0, 36.0}]}
       [^triangle | dots] = restyled(:dotted, triangle)
@@ -108,21 +124,26 @@ defmodule GigSketch.SketchPaperTest do
     end
 
     # Golden: as above: half the width of a blotch is 0.081 of the panel's in the middle of 3,150,
-    # from 0.047 at the 5th percentile to 0.12 at the 95th, a blotch cut by the panel's edge apart.
-    test "has blotches of ggsketch's sizes" do
-      reaches =
+    # from 0.047 at the 5th percentile to 0.12 at the 95th, and half its height 0.082, 0.047 and
+    # 0.119 of the panel's; each has fourteen corners, so sides. One cut by the panel's edge is left out here.
+    test "has blotches of ggsketch's sizes and corners" do
+      whole =
         for seed <- 1..200,
             %Path{} = blotch <- tl(restyled(:aged, @square, seed)),
-            {left, right, _bottom, _top} = extent(blotch),
-            left > 10 and right < 82,
-            do: (right - left) / 72 / 2
+            {left, right, bottom, top} = extent(blotch),
+            left > 10.001 and right < 81.999 and bottom > 20.001 and top < 91.999,
+            do: {(right - left) / 144, (top - bottom) / 144, length(sides(blotch))}
 
-      sorted = Enum.sort(reaches)
-      at = fn share -> Enum.at(sorted, round(share * (length(sorted) - 1))) end
+      for {side, low, middle, high} <- [{0, 0.047, 0.081, 0.12}, {1, 0.047, 0.082, 0.119}] do
+        sorted = whole |> Enum.map(fn blotch -> elem(blotch, side) end) |> Enum.sort()
+        at = fn share -> Enum.at(sorted, round(share * (length(sorted) - 1))) end
 
-      assert_in_delta at.(0.05), 0.047, 0.01
-      assert_in_delta at.(0.5), 0.081, 0.01
-      assert_in_delta at.(0.95), 0.12, 0.01
+        assert_in_delta at.(0.05), low, 0.01
+        assert_in_delta at.(0.5), middle, 0.01
+        assert_in_delta at.(0.95), high, 0.01
+      end
+
+      assert whole |> Enum.map(fn blotch -> elem(blotch, 2) end) |> Enum.uniq() == [14]
     end
 
     test "is blotched alike from one seed, and otherwise from another" do
@@ -154,7 +175,10 @@ defmodule GigSketch.SketchPaperTest do
   defp restyled(kind, shape, seed \\ 1),
     do: Style.restyle(%SketchPaper{kind: kind, seed: seed}, [shape], {720.0, 576.0})
 
-  # A square panel's lines, each whether it is upright or level, its place from the panel's left or
+  defp places(kind, panel),
+    do: Enum.map(ruling(kind, panel), fn {way, place, _color, _width} -> {way, place} end)
+
+  # A panel's lines, each whether it is upright or level, its place from the panel's left or
   # bottom, its colour and its width; every one runs from edge to edge.
   defp ruling(kind, panel) do
     [^panel | lines] = restyled(kind, panel)
@@ -176,6 +200,17 @@ defmodule GigSketch.SketchPaperTest do
   end
 
   defp rounded({x, y}), do: {Float.round(x + 0.0, 2) + 0.0, Float.round(y + 0.0, 2) + 0.0}
+
+  # The lines a blotch's sides lie on, each its slant and where it crosses y = 0. A blotch is drawn
+  # as pieces that meet along level lines, which are no sides of it.
+  defp sides(%Path{rings: rings}) do
+    for ring <- rings,
+        {{from_x, from_y}, {to_x, to_y}} <- Enum.zip(ring, tl(ring) ++ [hd(ring)]),
+        abs(to_y - from_y) > 1.0e-6,
+        slant = (to_x - from_x) / (to_y - from_y),
+        uniq: true,
+        do: {Float.round(slant, 4), Float.round(from_x - slant * from_y, 2)}
+  end
 
   defp extent(%Path{rings: rings}) do
     points = Enum.concat(rings)

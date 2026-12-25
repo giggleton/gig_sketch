@@ -987,6 +987,7 @@ defmodule GigSketchTest do
 
     test "is no background for no paper" do
       assert GigSketch.element_sketch_paper(:none) == [fill: :none, color: :none]
+      assert GigSketch.element_sketch_paper(:none, color: "red") == [fill: :none, color: "red"]
     end
 
     test "rules every panel of any theme" do
@@ -1003,7 +1004,7 @@ defmodule GigSketchTest do
     test "refuses a paper it does not have, a style and a seed that is no integer" do
       error = assert_raise ArgumentError, fn -> GigSketch.element_sketch_paper(:parchment) end
       assert error.message =~ ":parchment"
-      assert error.message =~ ":chalkboard"
+      assert error.message =~ "[:none, :notebook,"
 
       error =
         assert_raise ArgumentError, fn -> GigSketch.element_sketch_paper(:graph, style: :wavy) end
@@ -1052,6 +1053,7 @@ defmodule GigSketchTest do
             {:col, GigSketch.geom_sketch_col(plot), hatched},
             {:line, GigSketch.geom_sketch_line(plot), [ink]},
             {:point, GigSketch.geom_sketch_point(plot), [ink]},
+            {:contour, GigSketch.geom_sketch_contour(plot, stat: :identity), [ink]},
             {:tile, GigSketch.geom_sketch_tile(plot), ["#A600FF"]},
             {:area, GigSketch.geom_sketch_area(plot), ["#9900FF"]},
             {:ribbon, GigSketch.geom_sketch_ribbon(plot, %{ymin: :low, ymax: :high}),
