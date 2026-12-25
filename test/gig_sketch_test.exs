@@ -47,6 +47,13 @@ defmodule GigSketchTest do
     end)
   end
 
+  # How many corners each polygon of a drawing filled `fill` has, in the order drawn.
+  defp corner_counts(plot, fill) do
+    ~r/<polygon points='([^']*)' style='[^']*fill: #{fill};/
+    |> Regex.scan(svg(plot), capture: :all_but_first)
+    |> Enum.map(fn [points] -> length(String.split(points)) end)
+  end
+
   defp positions(plot) do
     frame = Giggly.layer_data(plot)
     present = @positions -- (@positions -- DataFrame.names(frame))
@@ -605,7 +612,7 @@ defmodule GigSketchTest do
       plain = @plot |> GigSketch.theme_sketch() |> Map.fetch!(:theme)
 
       rough =
-        @plot |> GigSketch.theme_sketch(rough_frame: true, roughness: 1) |> Map.fetch!(:theme)
+        @plot |> GigSketch.theme_sketch(rough_frame: true, roughness: 2) |> Map.fetch!(:theme)
 
       styles = fn theme ->
         for {element, look} <- theme.settings,
@@ -618,18 +625,18 @@ defmodule GigSketchTest do
       assert styles.(plain) == %{}
 
       # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch(rough_frame = TRUE,
-      # roughness = 1): the ticks bow as much as they are rough, the frames and the strips 0.6 as
+      # roughness = 2): the ticks bow as much as they are rough, the frames and the strips 0.6 as
       # much; the major grid lines are 0.8 as rough as the ticks and bow as much, the minor plain.
       assert Map.new(styles.(rough), fn {element, style} ->
                {element, {style.roughness, style.bowing}}
              end) ==
                %{
-                 axis_ticks: {1, 1},
-                 legend_ticks: {1, 1},
-                 panel_grid_major: {0.8, 1},
-                 panel_border: {1, 0.6},
-                 strip_background: {1, 0.6},
-                 legend_frame: {1, 0.6}
+                 axis_ticks: {2, 2},
+                 legend_ticks: {2, 2},
+                 panel_grid_major: {1.6, 2},
+                 panel_border: {2, 1.2},
+                 strip_background: {2, 1.2},
+                 legend_frame: {2, 1.2}
                }
     end
 
@@ -696,6 +703,17 @@ defmodule GigSketchTest do
              ) == [5]
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), look6/f.R: each strip is one rectangle of
+    # grey90 under its strokes, never hatched. Two facets here, so two strips.
+    test "fills each facet's strip whole, to its own edges" do
+      plot =
+        @plot
+        |> Plot.facet_wrap(:x)
+        |> GigSketch.theme_sketch(rough_frame: true)
+
+      assert corner_counts(plot, "#E5E5E5") == [4, 4]
+    end
+
     test "refuses an option it does not know" do
       assert_raise NimbleOptions.ValidationError, ~r/paper/, fn ->
         GigSketch.theme_sketch(paper: :grid)
@@ -754,6 +772,13 @@ defmodule GigSketchTest do
       assert Enum.map(plain, fn points -> length(points) end) == List.duplicate(2, 10)
       assert length(sketched) == 10
       assert Enum.all?(sketched, fn points -> length(points) > 2 end)
+    end
+
+    test "fill a rectangle whole, to its own edges" do
+      background = GigSketch.element_sketch_rect(fill: "#123456", color: "black", roughness: 3)
+      plot = @plot |> Plot.geom_blank() |> Plot.theme(panel_background: background)
+
+      assert corner_counts(plot, "#123456") == [4]
     end
 
     test "leave a look the theme does not take to Giggly to refuse" do
