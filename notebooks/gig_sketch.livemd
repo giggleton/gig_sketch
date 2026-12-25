@@ -980,6 +980,44 @@ economics
 )
 ```
 
+`GigSketch.sketch_style/3` sets a paper, an ink and the colours of the plot's groups together:
+`:notebook`, `:chalkboard`, `:blueprint`, `:field_notes` or `:graphite`.
+
+```elixir
+mpg
+|> Plot.new(%{x: :displ, y: :hwy, colour: :drv})
+|> GigSketch.geom_sketch_point()
+|> GigSketch.sketch_style(:field_notes)
+```
+
+```elixir
+mpg
+|> Plot.new(%{x: :class, fill: :drv})
+|> GigSketch.geom_sketch_bar()
+|> GigSketch.sketch_style(:chalkboard, rough_frame: true)
+```
+
+`GigSketch.scale_color_sketch/2` and `GigSketch.scale_fill_sketch/2` give groups the package's own
+eight colours, under any theme:
+
+```elixir
+mpg
+|> Plot.new(%{x: :class, fill: :class})
+|> GigSketch.geom_sketch_bar()
+|> GigSketch.scale_fill_sketch(guide: :none)
+|> GigSketch.theme_sketch()
+```
+
+`GigSketch.scale_color_sketch_c/2` and `GigSketch.scale_fill_sketch_c/2` give numbers its blues:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg, colour: :hp})
+|> GigSketch.geom_sketch_point(size: 3)
+|> GigSketch.scale_color_sketch_c()
+|> GigSketch.theme_sketch()
+```
+
 Given its options alone, `GigSketch.theme_sketch/1` returns the theme, which `Giggly.Plot.theme/2`
 gives to a plot, so one theme can be kept and given to several:
 

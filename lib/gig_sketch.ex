@@ -25,7 +25,9 @@ defmodule GigSketch do
   checked as Giggly checks its own layers'. `theme_sketch/2` draws everything but the marks on
   cream paper, a dark ground or ruled paper, its frame by hand if asked;
   `element_sketch_line/1` and `element_sketch_rect/1` draw one line or rectangle of any theme by
-  hand, and `element_sketch_paper/2` puts a paper behind its panels.
+  hand, and `element_sketch_paper/2` puts a paper behind its panels. `sketch_style/3` sets a
+  paper, an ink and the groups' colours together, and `scale_color_sketch/2`, `scale_fill_sketch/2`
+  and their continuous kin draw in ggsketch's colours.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight, which bars, rectangles, tiles, points, segments, spokes, circles and ellipses may map
@@ -1528,6 +1530,109 @@ defmodule GigSketch do
   ]
 
   @doc """
+  The colours of `scale_color_sketch/2` and `scale_fill_sketch/2`, muted inks led by a pale blue:
+  the first `count` of the eight, or, for more than eight, `count` colours blended through them.
+
+      iex> GigSketch.sketch_palette(3)
+      ["#7BAFD4", "#C8553D", "#88B398"]
+
+  The scales take the eight alone; a plot of more groups takes more with
+  `Giggly.Plot.scale_color_manual/2`:
+
+      iex> plot =
+      ...>   %{"x" => Enum.to_list(1..10), "kind" => Enum.map(1..10, &Integer.to_string/1)}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :x, colour: :kind})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> Giggly.Plot.scale_color_manual(values: GigSketch.sketch_palette(10))
+      iex> plot |> Giggly.layer_data() |> Giggly.DataFrame.pull(:color) |> Enum.uniq() |> length()
+      10
+  """
+  @spec sketch_palette(non_neg_integer()) :: [String.t()]
+  def sketch_palette(count \\ 8) when is_integer(count) and count >= 0,
+    do: GigSketch.SketchPalette.colors(count)
+
+  @doc """
+  Gives the plot a discrete colour scale of ggsketch's eight colours (`sketch_palette/1`), in order,
+  replacing any colour scale it had.
+
+      iex> plot =
+      ...>   %{"x" => [1, 2, 3], "kind" => ["a", "b", "a"]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :x, colour: :kind})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> GigSketch.scale_color_sketch()
+      iex> plot |> Giggly.layer_data() |> Giggly.DataFrame.pull(:color)
+      ["#7BAFD4", "#C8553D", "#7BAFD4"]
+
+  It takes every option of `Giggly.Plot.scale_color_discrete/2` but `palette:`. A mark whose value
+  is missing is not drawn unless `na_value:` gives its colour. A column of numbers, or more than
+  eight values, is refused when the plot is run.
+  """
+  @spec scale_color_sketch(Plot.t(), keyword()) :: Plot.t()
+  def scale_color_sketch(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.SketchPalette.discrete(options, "GigSketch.scale_color_sketch/2")
+    Plot.scale_color_discrete(plot, scale)
+  end
+
+  @doc """
+  Gives the plot a discrete fill scale of ggsketch's eight colours, replacing any fill scale it had,
+  as `scale_color_sketch/2` gives a colour scale: with every option of
+  `Giggly.Plot.scale_fill_discrete/2` but `palette:`.
+
+      iex> plot =
+      ...>   %{"x" => ["a", "b"], "y" => [3, 5]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, fill: :x})
+      ...>   |> GigSketch.geom_sketch_col()
+      ...>   |> GigSketch.scale_fill_sketch()
+      iex> plot |> Giggly.layer_data() |> Giggly.DataFrame.pull(:fill)
+      ["#7BAFD4", "#C8553D"]
+  """
+  @spec scale_fill_sketch(Plot.t(), keyword()) :: Plot.t()
+  def scale_fill_sketch(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.SketchPalette.discrete(options, "GigSketch.scale_fill_sketch/2")
+    Plot.scale_fill_discrete(plot, scale)
+  end
+
+  @doc """
+  Gives the plot a continuous colour scale, from a near white through a pale blue to a dark one,
+  replacing any colour scale it had.
+
+      iex> plot =
+      ...>   %{"x" => [0, 5, 10]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :x, colour: :x})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> GigSketch.scale_color_sketch_c()
+      iex> plot |> Giggly.layer_data() |> Giggly.DataFrame.pull(:color)
+      ["#EAF3FA", "#7BAFD4", "#34536B"]
+
+  It takes every option of `Giggly.Plot.scale_color_gradientn/2` but `colors:`. A column that is not
+  numbers is refused when the plot is run.
+  """
+  @spec scale_color_sketch_c(Plot.t(), keyword()) :: Plot.t()
+  def scale_color_sketch_c(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.SketchPalette.continuous(options, "GigSketch.scale_color_sketch_c/2")
+    Plot.scale_color_gradientn(plot, scale)
+  end
+
+  @doc """
+  Gives the plot a continuous fill scale, from a near white through a pale blue to a dark one,
+  replacing any fill scale it had, as `scale_color_sketch_c/2` gives a colour scale: with every
+  option of `Giggly.Plot.scale_fill_gradientn/2` but `colors:`.
+
+      iex> plot =
+      ...>   %{"x" => ["a", "b", "c"], "y" => [0, 5, 10]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, fill: :y})
+      ...>   |> GigSketch.geom_sketch_col()
+      ...>   |> GigSketch.scale_fill_sketch_c()
+      iex> plot |> Giggly.layer_data() |> Giggly.DataFrame.pull(:fill)
+      ["#EAF3FA", "#7BAFD4", "#34536B"]
+  """
+  @spec scale_fill_sketch_c(Plot.t(), keyword()) :: Plot.t()
+  def scale_fill_sketch_c(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.SketchPalette.continuous(options, "GigSketch.scale_fill_sketch_c/2")
+    Plot.scale_fill_gradientn(plot, scale)
+  end
+
+  @doc """
   Adds an annotation drawn by hand: marks placed by values given here rather than by the plot's
   data, as `Giggly.Plot.annotate/3` places them, drawn by the sketched geom `geom` names:
   `:point`, `:line`, `:path`, `:segment`, `:rect`, `:polygon`, `:circle`, `:ellipse`, `:arrow`,
@@ -1654,6 +1759,46 @@ defmodule GigSketch do
 
   def theme_sketch(options, []) when is_list(options),
     do: GigSketch.SketchTheme.theme(nil, options)
+
+  @doc """
+  Draws the plot in one of five styles, each a paper, the ink its marks are drawn in and the colours
+  its groups are:
+
+    * `:notebook`, ruled paper in the blue, black and red of a pen;
+    * `:chalkboard`, a dark green board in pale chalks;
+    * `:blueprint`, white and pale lines on blue;
+    * `:field_notes`, brown paper in sepia and olive;
+    * `:graphite`, plain cream paper in a pencil's greys.
+
+  Given a plot, it replaces the plot's theme whole, as `theme_sketch/2` does; given the style and
+  its options alone, it returns the theme, to be kept and given to plots with
+  `Giggly.Plot.theme/2`. The colours are those of a column of text mapped to colour or fill, in
+  order; a column of numbers keeps its gradient, and a colour or fill scale the plot is given
+  draws in its own colours. More groups than the style has colours, five for `:blueprint` and
+  `:graphite` and six for the rest, are refused when the plot is run; give such a plot a scale.
+
+      iex> svg =
+      ...>   %{"x" => ["a", "b", "c"], "y" => [3, 5, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y, fill: :x})
+      ...>   |> GigSketch.geom_sketch_col(fill_style: :solid)
+      ...>   |> GigSketch.sketch_style(:chalkboard, rough_frame: true)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "fill: #FFD166"
+      true
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchStyle.options())}
+  """
+  @spec sketch_style(Plot.t() | atom(), atom() | keyword(), keyword()) :: Plot.t() | term()
+  def sketch_style(plot_or_style, style_or_options \\ [], options \\ [])
+
+  def sketch_style(%Plot{} = plot, style, options) when is_atom(style) and is_list(options),
+    do: GigSketch.SketchStyle.theme(plot, style, options)
+
+  def sketch_style(style, options, []) when is_atom(style) and is_list(options),
+    do: GigSketch.SketchStyle.theme(nil, style, options)
 
   @doc """
   A theme's line drawn by hand: what `Giggly.Plot.theme/2` takes for its grid lines, its ticks or its

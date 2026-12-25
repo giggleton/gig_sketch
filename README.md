@@ -96,6 +96,17 @@ Giggly.Plot.theme(plot, panel_background: GigSketch.element_sketch_paper(:graph)
 
 A mark given no colour is drawn in the theme's ink: black, or pale on a dark ground.
 
+`sketch_style/3` sets a paper, an ink and the colours of the plot's groups together, as `:notebook`,
+`:chalkboard`, `:blueprint`, `:field_notes` or `:graphite`. `scale_color_sketch/2` and
+`scale_fill_sketch/2` give groups ggsketch's eight colours under any theme, `sketch_palette/1`
+returns them, or a blend of more, and `scale_color_sketch_c/2` and `scale_fill_sketch_c/2` give
+numbers its gradient:
+
+```elixir
+GigSketch.sketch_style(plot, :chalkboard, rough_frame: true)
+GigSketch.scale_fill_sketch(plot, name: "Class")
+```
+
 The repelled labels are laid out by gig_repel, an optional dependency, so
 `geom_sketch_text_repel/3` and `geom_sketch_label_repel/3` are defined only where a project lists
 it beside gig_sketch; one added later wants `mix deps.compile gig_sketch --force`.
@@ -183,5 +194,11 @@ Where it differs:
   paper's blotches are as many, as large and as faint as ggsketch's, but in places of their own.
 - A watercolour's edges are as rough on one paper as on another; ggsketch's `theme_sketch()` roughens
   them to suit its paper.
-- Not yet: ggsketch's palettes, colour scales and `sketch_style()`, and its layers of its own (pies,
-  radar charts and the rest).
+- `sketch_style/3`'s marks given no colour are in the style's ink; ggsketch's stay black. Its colours
+  are the theme's, so a column of numbers keeps its gradient, where ggsketch stops with an error
+  unless `palette = FALSE`, and a colour scale given before it is kept. A missing value is grey;
+  ggsketch leaves it undrawn, as `scale_color_sketch/2` and `scale_fill_sketch/2` do here too.
+- More groups than a scale or a style has colours are refused, as Giggly refuses them for any list;
+  ggsketch blends as many as it needs. `sketch_palette/1` gives the blend, to within 1 in 255 of
+  ggsketch's, for `Giggly.Plot.scale_color_manual/2`; it has no `interpolate:` to repeat the eight.
+- Not yet: ggsketch's layers of its own (pies, radar charts and the rest).
