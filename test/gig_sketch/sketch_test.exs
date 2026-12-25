@@ -1071,6 +1071,24 @@ defmodule GigSketch.SketchTest do
       end
     end
 
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), look6/f.R: element_sketch_rect()'s fill is
+    # the rectangle itself, with no outline, under the strokes drawn round it.
+    test "fills flat to the shape's own edges, under its strokes" do
+      square = %{@square | color: "#0000FF", fill_opacity: 0.5}
+      sketch = %Sketch{fill_style: :flat, roughness: 3}
+      [fill, first, second] = Sketch.restyle(sketch, [square], @size)
+
+      assert fill == %Polygon{
+               points: @corners,
+               fill: "#FF0000",
+               fill_opacity: 0.5,
+               color: :none
+             }
+
+      assert [%Line{color: "#0000FF"}, %Line{color: "#0000FF"}] = [first, second]
+      refute first.points == second.points
+    end
+
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), probe8.R: a solid fill is a polygon with
     # no stroke through the first outline stroke's points, drawn before the outlines.
     test "fills solid inside the first outline stroke" do

@@ -916,14 +916,33 @@ mpg
 |> GigSketch.theme_sketch()
 ```
 
-With `rough_frame: true` the panel's border and the ticks are drawn by hand too, at their own
-`roughness:` and `seed:`; `base_size:` sizes the text, and every spacing with it:
+With `rough_frame: true` the major grid lines, the panels' borders, the ticks and the facets' strips
+are drawn by hand too, at their own `roughness:` and `seed:`; `base_size:` sizes the text, and every
+spacing with it:
 
 ```elixir
 mtcars
 |> Plot.new(%{x: :wt, y: :mpg})
 |> GigSketch.geom_sketch_point()
+|> Plot.facet_wrap(:cyl)
 |> GigSketch.theme_sketch(rough_frame: true, roughness: 1, base_size: 14)
+```
+
+`GigSketch.element_sketch_line/1` and `GigSketch.element_sketch_rect/1` draw one line or rectangle
+of any theme by hand, for `Giggly.Plot.theme/2`, in the theme's own colour and width unless given:
+
+```elixir
+line = GigSketch.element_sketch_line(roughness: 1)
+
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_point()
+|> Plot.theme(
+  panel_grid_major: line,
+  panel_grid_minor: line,
+  axis_ticks: line,
+  panel_border: GigSketch.element_sketch_rect(fill: :none, color: "dimgray")
+)
 ```
 
 Given its options alone, `GigSketch.theme_sketch/1` returns the theme, which `Giggly.Plot.theme/2`

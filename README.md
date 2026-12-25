@@ -76,6 +76,15 @@ with: `:pen`, `:ink`, `:fountain_pen`, `:ballpoint`, `:brush`, `:pencil`, `:char
 corner a quarter of an ellipse that share of half the mark's width across and of half its height
 up.
 
+`theme_sketch/2`'s `rough_frame: true` draws the frame by hand too: the major grid lines, the panel's
+border, the ticks, the facets' strips and a colour bar's frame and ticks. `element_sketch_line/1`
+and `element_sketch_rect/1` draw one line or rectangle of any theme by hand:
+
+```elixir
+line = GigSketch.element_sketch_line(roughness: 1)
+Giggly.Plot.theme(plot, panel_grid_major: line, panel_grid_minor: line, axis_ticks: line)
+```
+
 The repelled labels are laid out by gig_repel, an optional dependency, so
 `geom_sketch_text_repel/3` and `geom_sketch_label_repel/3` are defined only where a project lists
 it beside gig_sketch; one added later wants `mix deps.compile gig_sketch --force`.
@@ -148,5 +157,10 @@ Where it differs:
   no place stays broken, where ggsketch joins across it. A pressure below 0 is refused, which
   ggsketch draws as 0. A legend asked for by the scale is drawn, each key pressed as its value;
   ggsketch's needs `show.legend = TRUE` too, and its keys are all alike. Its second name for the scale, `scale_pressure()`, is left out.
+- There is no `coord_sketch()` or `coord_sketch_polar()`, which draw the grid lines, and the first
+  the ticks, by hand under any theme: the three theme settings above do, on `coord_radial/2` too.
+  A complete theme chosen after them drops them, where ggsketch's coordinates keep their grid.
+- `element_sketch_line/1` and `element_sketch_rect/1` refuse a roughness or a bowing below 0 and
+  fewer passes than 1, which ggsketch draws.
 - Not yet: `theme_sketch()`'s `dark` and `paper`, and ggsketch's
   layers of its own (pies, radar charts and the rest).

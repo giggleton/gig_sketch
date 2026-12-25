@@ -618,14 +618,17 @@ defmodule GigSketchTest do
       assert styles.(plain) == %{}
 
       # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch(rough_frame = TRUE,
-      # roughness = 1): the ticks bow as much as they are rough, the frames 0.6 as much.
+      # roughness = 1): the ticks bow as much as they are rough, the frames and the strips 0.6 as
+      # much; the major grid lines are 0.8 as rough as the ticks and bow as much, the minor plain.
       assert Map.new(styles.(rough), fn {element, style} ->
                {element, {style.roughness, style.bowing}}
              end) ==
                %{
                  axis_ticks: {1, 1},
                  legend_ticks: {1, 1},
+                 panel_grid_major: {0.8, 1},
                  panel_border: {1, 0.6},
+                 strip_background: {1, 0.6},
                  legend_frame: {1, 0.6}
                }
     end
@@ -653,27 +656,44 @@ defmodule GigSketchTest do
 
     # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch(rough_frame = TRUE): the frame
     # drawn by hand keeps the plain frame's widths, a colour bar's frame 0.6 mm and its ticks
-    # 0.5 mm in the paper's colour; the frames bow 0.6 as much as they are rough.
+    # 0.5 mm in the paper's colour, a strip grey90 in a grey40 outline of 0.6 mm; the frames bow
+    # 0.6 as much as they are rough.
     test "draws its frame by hand in ggsketch's widths, from the seed given" do
       theme =
         @plot
         |> GigSketch.theme_sketch(rough_frame: true, roughness: 2, seed: 5)
         |> Map.fetch!(:theme)
 
-      assert measures(theme, [:axis_ticks, :panel_border, :legend_frame, :legend_ticks]) == %{
+      assert measures(theme, [
+               :axis_ticks,
+               :panel_grid_major,
+               :panel_border,
+               :strip_background,
+               :legend_frame,
+               :legend_ticks
+             ]) == %{
                axis_ticks: %{linewidth: 0.4},
+               panel_grid_major: %{linewidth: 0.3},
                panel_border: %{linewidth: 0.8},
+               strip_background: %{linewidth: 0.6},
                legend_frame: %{linewidth: 0.6},
                legend_ticks: %{linewidth: 0.5}
              }
 
       assert theme.settings.legend_ticks.color == "#FFFEF5"
+      assert theme.settings.panel_grid_major.color == "#D9D9D9"
+
+      assert Map.take(theme.settings.strip_background, [:fill, :color]) ==
+               %{fill: "#E5E5E5", color: "#666666"}
+
       assert theme.settings.panel_border.style.bowing == 1.2
       assert theme.settings.axis_ticks.style.bowing == 2
 
-      assert Enum.map([:axis_ticks, :legend_ticks, :panel_border, :legend_frame], fn element ->
-               Map.fetch!(theme.settings, element).style.seed
-             end) == [5, 5, 5, 5]
+      assert for(
+               {_element, %{style: style}} <- theme.settings,
+               uniq: true,
+               do: style.seed
+             ) == [5]
     end
 
     test "refuses an option it does not know" do
@@ -690,6 +710,93 @@ defmodule GigSketchTest do
           GigSketch.theme_sketch([{option, value}])
         end
       end
+    end
+  end
+
+  describe "element_sketch_line/1 and element_sketch_rect/1" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1): element_sketch_line()'s roughness and bowing
+    # are 0.5 each, element_sketch_rect()'s 0.6 and 0.4, both in 2 passes.
+    test "take ggsketch's hand unless given one, and set nothing else" do
+      hands =
+        for element <- [GigSketch.element_sketch_line(), GigSketch.element_sketch_rect()] do
+          [style: style] = element
+          {style.roughness, style.bowing, style.passes, style.seed}
+        end
+
+      assert hands == [{0.5, 0.5, 2, 1}, {0.6, 0.4, 2, 1}]
+    end
+
+    test "take the hand's options, and leave the look to the theme" do
+      hand = [roughness: 2, bowing: 3, n_passes: 1, seed: 7]
+
+      for {element, look} <- [
+            {GigSketch.element_sketch_line([color: "red"] ++ hand), [color: "red"]},
+            {GigSketch.element_sketch_rect([fill: "red"] ++ hand), [fill: "red"]}
+          ] do
+        {style, rest} = Keyword.pop!(element, :style)
+        assert {style.roughness, style.bowing, style.passes, style.seed} == {2, 3, 1, 7}
+        assert rest == look
+      end
+    end
+
+    # The panel's x breaks are 5 and its y breaks 5, so a pass each draws 10 major lines; the default
+    # theme's are white and 1.07 pixels wide, its minor ones 0.53.
+    test "draw a line of any theme by hand in the theme's own look" do
+      plot =
+        %{x: [0, 4], y: [0, 4]}
+        |> Plot.new(%{x: :x, y: :y})
+        |> Plot.geom_blank()
+
+      plain = majors(svg(plot))
+      line = GigSketch.element_sketch_line(n_passes: 1)
+      sketched = majors(svg(Plot.theme(plot, panel_grid_major: line)))
+
+      assert Enum.map(plain, fn points -> length(points) end) == List.duplicate(2, 10)
+      assert length(sketched) == 10
+      assert Enum.all?(sketched, fn points -> length(points) > 2 end)
+    end
+
+    test "leave a look the theme does not take to Giggly to refuse" do
+      line = GigSketch.element_sketch_line(rouhgness: 2)
+
+      assert_raise NimbleOptions.ValidationError, ~r/rouhgness/, fn ->
+        Plot.theme(@plot, axis_ticks: line)
+      end
+    end
+
+    test "refuse a hand below 0 and a style of their own, naming what was given" do
+      for {name, element} <- [
+            {"element_sketch_line/1", &GigSketch.element_sketch_line/1},
+            {"element_sketch_rect/1", &GigSketch.element_sketch_rect/1}
+          ] do
+        assert_raise NimbleOptions.ValidationError, ~r/:bowing option: .*got: -1$/, fn ->
+          element.(bowing: -1)
+        end
+
+        error = assert_raise ArgumentError, fn -> element.(style: :wavy) end
+        assert error.message =~ name
+        assert error.message =~ ":wavy"
+      end
+    end
+
+    test "refuse options that are not a list, at the call" do
+      for {name, element} <- [
+            element_sketch_line: &GigSketch.element_sketch_line/1,
+            element_sketch_rect: &GigSketch.element_sketch_rect/1
+          ] do
+        error = assert_raise FunctionClauseError, fn -> element.(%{color: "red"}) end
+        assert {error.module, error.function} == {GigSketch, name}
+      end
+    end
+
+    # The points of each white line 1.07 pixels wide in a drawing, the default theme's major grid.
+    defp majors(svg) do
+      ~r/<polyline points='([^']*)' style='([^']*)'/
+      |> Regex.scan(svg, capture: :all_but_first)
+      |> Enum.filter(fn [_points, style] ->
+        style =~ "stroke-width: 1.07" and style =~ "stroke: #FFFFFF"
+      end)
+      |> Enum.map(fn [points, _style] -> String.split(points) end)
     end
   end
 end

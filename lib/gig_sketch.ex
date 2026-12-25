@@ -23,7 +23,8 @@ defmodule GigSketch do
   of, by hand alone), so it takes Giggly's own options for the marks (`fill:`, `alpha:`,
   `colour:`, `linewidth:`, `position:`), and `stat:`, a stat in place of its own, beside its own,
   checked as Giggly checks its own layers'. `theme_sketch/2` draws everything but the marks on
-  cream paper, its frame by hand if asked.
+  cream paper, its frame by hand if asked, and `element_sketch_line/1` and `element_sketch_rect/1`
+  draw one line or rectangle of any theme by hand.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight, which bars, rectangles, tiles, points, segments, spokes, circles and ellipses may map
@@ -1619,8 +1620,8 @@ defmodule GigSketch do
 
   @doc """
   Draws everything but the marks on cream paper: fainter grid lines, grey text and ticks, a bold
-  title. With `rough_frame: true`, the panel's border, the ticks and a colour bar's frame are
-  drawn by hand too.
+  title. With `rough_frame: true`, the frame is drawn by hand too: the major grid lines, the panel's
+  border, the ticks, the facets' strips and a colour bar's frame and ticks.
 
   Given a plot, it replaces the plot's theme whole, as `Giggly.Plot.theme_bw/2` does; given its
   options alone, it returns the theme, to be kept and given to plots with `Giggly.Plot.theme/2`.
@@ -1649,6 +1650,72 @@ defmodule GigSketch do
 
   def theme_sketch(options, []) when is_list(options),
     do: GigSketch.SketchTheme.theme(nil, options)
+
+  @doc """
+  A theme's line drawn by hand: what `Giggly.Plot.theme/2` takes for its grid lines, its ticks or its
+  axes' lines, in any theme.
+
+      line = GigSketch.element_sketch_line(color: "lightgray", seed: 7)
+      Giggly.Plot.theme(plot, panel_grid_major: line, axis_ticks: line)
+
+  Beside the options below it takes what a theme's line takes, `color:`, `linewidth:`, `linetype:`
+  and `lineend:`, each the theme's own where it is left out; `Giggly.Plot.theme/2` checks them. It
+  draws the line it is given to and those under it the theme leaves out, so the minor grid lines
+  want one of their own where the theme sets them.
+
+  Raises `NimbleOptions.ValidationError` for a value it cannot use, and `ArgumentError` for a
+  `style:`, which the hand is.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchTheme.line_options())}
+
+      iex> line = GigSketch.element_sketch_line(color: "lightgray")
+      iex> svg =
+      ...>   %{"x" => [1, 2], "y" => [3, 4]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> Giggly.Plot.theme(panel_grid_major: line)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "stroke: #D3D3D3"
+      true
+  """
+  @spec element_sketch_line(keyword()) :: keyword()
+  def element_sketch_line(options \\ []) when is_list(options),
+    do: GigSketch.SketchTheme.line_element(options)
+
+  @doc """
+  A theme's rectangle with its outline drawn by hand round its fill: what `Giggly.Plot.theme/2` takes
+  for a panel's border, a facet's strip or a background, in any theme.
+
+      Giggly.Plot.theme(plot, strip_background: GigSketch.element_sketch_rect(fill: "white"))
+
+  Beside the options below it takes what a theme's rectangle takes, `fill:`, `color:`,
+  `linewidth:` and `linetype:`, each the theme's own where it is left out; `Giggly.Plot.theme/2`
+  checks them.
+
+  Raises `NimbleOptions.ValidationError` for a value it cannot use, and `ArgumentError` for a
+  `style:`, which the hand is.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchTheme.rectangle_options())}
+
+      iex> border = GigSketch.element_sketch_rect(fill: :none, color: "firebrick")
+      iex> svg =
+      ...>   %{"x" => [1, 2], "y" => [3, 4]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> Giggly.Plot.theme(panel_border: border)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "stroke: #B22222"
+      true
+  """
+  @spec element_sketch_rect(keyword()) :: keyword()
+  def element_sketch_rect(options \\ []) when is_list(options),
+    do: GigSketch.SketchTheme.rectangle_element(options)
 
   # A layer of reference lines, which inherits the plot's mapping only where told to: from its own
   # table where the options give a line's place, a number or a list of them, a single one repeated

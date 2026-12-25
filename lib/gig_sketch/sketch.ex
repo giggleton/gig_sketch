@@ -27,8 +27,9 @@ defmodule GigSketch.Sketch do
   #     loose even at a roughness of 0, as ggsketch's are; `:watercolor`, six washes of the fill,
   #     each the shape a little smaller and its corners moved a little, cut to the shape, then
   #     specks, whatever the hatching's options, as ggsketch's; `:solid`, the fill inside the first
-  #     outline stroke; a path's rings each outlined by hand, and filled together by its rule, a
-  #     hole left clear;
+  #     outline stroke; `:flat`, the theme's rectangles' alone, the fill inside the shape as it is,
+  #     straight under its outline; a path's rings each outlined by hand, and filled together by
+  #     its rule, a hole left clear;
   #   * a rectangle is its four corners, or, with a `corner_radius` above 0, a polygon rounded as
   #     ggsketch rounds its, each corner a quarter of an ellipse that share of half its width
   #     across and of half its height up, so its outline and every fill follow the rounding;
@@ -132,6 +133,7 @@ defmodule GigSketch.Sketch do
           | :scribble
           | :watercolor
           | :solid
+          | :flat
 
   @type t :: %__MODULE__{
           roughness: number(),
@@ -248,22 +250,14 @@ defmodule GigSketch.Sketch do
 
   defp fill(_rings, _rule, _outlines, %{fill: :none}, _sketch, random), do: {[], random}
 
-  defp fill(_rings, _rule, [[outline | _rest]], shape, %{fill_style: :solid}, random) do
-    {[
-       %Polygon{points: outline, fill: shape.fill, fill_opacity: shape.fill_opacity, color: :none}
-     ], random}
-  end
+  defp fill(rings, rule, _outlines, shape, %{fill_style: :flat}, random),
+    do: {[area(rings, rule, shape)], random}
 
-  # Several rings filled solid inside each one's first stroke, together by the shape's rule.
   defp fill(_rings, rule, outlines, shape, %{fill_style: :solid}, random) do
     {[
-       %Path{
-         rings: Enum.map(outlines, fn [outline | _rest] -> outline end),
-         rule: rule,
-         fill: shape.fill,
-         fill_opacity: shape.fill_opacity,
-         color: :none
-       }
+       outlines
+       |> Enum.map(fn [outline | _rest] -> outline end)
+       |> area(rule, shape)
      ], random}
   end
 
@@ -699,6 +693,25 @@ defmodule GigSketch.Sketch do
 
   defp between({from_x, from_y}, {to_x, to_y}, share),
     do: {from_x + share * (to_x - from_x), from_y + share * (to_y - from_y)}
+
+  # The rings filled in the shape's fill with no outline, several of them together by its rule.
+  defp area([ring], _rule, shape),
+    do: %Polygon{
+      points: ring,
+      fill: shape.fill,
+      fill_opacity: shape.fill_opacity,
+      color: :none
+    }
+
+  defp area(rings, rule, shape) do
+    %Path{
+      rings: rings,
+      rule: rule,
+      fill: shape.fill,
+      fill_opacity: shape.fill_opacity,
+      color: :none
+    }
+  end
 
   # The strokes as lines in the shape's look, the arrow on the first only; none for no colour.
   defp stroked(_strokes, _shape, :none, _opacity, _arrow), do: []
