@@ -226,6 +226,17 @@ defmodule GigSketch.PressureTest do
       end
     end
 
+    test "takes a pressure of NaN as a missing one" do
+      drawn = fn force ->
+        %{pressure: :force}
+        |> pressed([], %{@rows | "force" => force})
+        |> Plot.scale_continuous_identity(:pressure)
+        |> bare()
+      end
+
+      assert drawn.([0.0, 1.0, :nan, 3.0, 4.0]) == drawn.([0.0, 1.0, nil, 3.0, 4.0])
+    end
+
     # Golden: ggsketch 2.0.0, as above, the rows at x of 0, 1, 1, 2 and 4: the two in one place are
     # pressed at their mean, and each row is at its share of the line's length.
     test "is pressed at the mean of rows in one place, each at its share of the length" do
@@ -352,18 +363,32 @@ defmodule GigSketch.PressureTest do
       assert_close(ends(drawn), [0.5, 0.875, 0.875, 1.25, 1.25, 1.625, 1.625, 2.0], 0.004)
     end
 
+    test "drawn twice over one place, either side of a break, is pressed as each piece's rows" do
+      rows = %{"x" => [0, 4, 2, 0, 4], "y" => [0, 0, nil, 0, 0], "force" => [0, 4, 2, 4, 0]}
+
+      drawn =
+        %{pressure: :force}
+        |> pressed([n_passes: 1], rows)
+        |> doubled()
+        |> bare()
+        |> ribbons()
+
+      assert_close(ends(drawn), [0.5, 2.0, 2.0, 0.5], 0.004)
+    end
+
     test "is one of a panel's, each group pressed as its own rows say" do
+      # The last line's one known pressure is its own at both ends, whatever the line before's is.
       rows = %{
-        "x" => [0, 4, 0, 4, 0, 4],
-        "y" => [1, 1, 2, 2, 3, 3],
-        "force" => [0, 4, nil, nil, 4, 0],
-        "row" => [1, 1, 2, 2, 3, 3]
+        "x" => [0, 4, 0, 4, 0, 4, 0, 4],
+        "y" => [1, 1, 2, 2, 3, 3, 4, 4],
+        "force" => [0, 4, nil, nil, 0, 4, nil, 0],
+        "row" => [1, 1, 2, 2, 3, 3, 4, 4]
       }
 
       drawn =
         %{pressure: :force, group: :row} |> pressed([n_passes: 1], rows) |> doubled() |> bare()
 
-      assert_close(ends(ribbons(drawn)), [0.5, 2.0, 2.0, 0.5], 0.004)
+      assert_close(ends(ribbons(drawn)), [0.5, 2.0, 0.5, 2.0, 0.5, 0.5], 0.004)
       assert length(Regex.scan(~r/<polyline/, drawn)) == 1
     end
 
@@ -374,6 +399,18 @@ defmodule GigSketch.PressureTest do
       assert Enum.map([1, 2, 3], fn passes -> count.(n_passes: passes) end) == [1, 2, 3]
       assert count.(linetype: :dashed) == 2
       refute bare(pressed(%{pressure: :force}, linetype: :dashed)) =~ "dasharray"
+    end
+
+    # ggsketch counts a ribbon's alpha twice, 0.25 here.
+    test "is as opaque under the pen as the line" do
+      opacities = fn options ->
+        ~r/<polygon[^>]*fill-opacity: ([\d.]+)/
+        |> Regex.scan(bare(pressed(%{pressure: :force}, options)), capture: :all_but_first)
+        |> List.flatten()
+      end
+
+      assert opacities.(alpha: 0.5) == ["0.50", "0.50"]
+      assert opacities.([]) == []
     end
 
     test "keeps its arrow's heads" do
@@ -401,16 +438,16 @@ defmodule GigSketch.PressureTest do
       for medium <- Medium.names() -- [:spray] do
         tip = if medium in [:brush, :chalk, :marker, :highlighter], do: 0, else: @tip
         plain = Enum.flat_map(draw.(medium, :none), fn ribbon -> places(ribbon.points, tip) end)
-        own = Enum.flat_map(draw.(medium, [2, 2, 0]), fn ribbon -> places(ribbon.points, tip) end)
+        own = Enum.flat_map(draw.(medium, [1, 2, 0]), fn ribbon -> places(ribbon.points, tip) end)
         assert length(own) == length(plain)
 
         for {{{x, _y}, width}, {_middle, plain}} <- Enum.zip(own, plain) do
-          pressure = min(2, 2 * (576 - x) / 432)
+          pressure = if x <= 144, do: 1 + x / 144, else: 2 * (576 - x) / 432
           assert_in_delta width, plain * pressure, 1.0e-6
         end
       end
 
-      assert draw.(:spray, [2, 2, 0]) == draw.(:spray, :none)
+      assert draw.(:spray, [1, 2, 0]) == draw.(:spray, :none)
     end
 
     # Golden: ggsketch 2.0.0: a line whose rows are all in one place is the pen's dot, as wide as
@@ -462,7 +499,7 @@ defmodule GigSketch.PressureTest do
       assert_close(pressures(plot), even, within)
       assert_close(pressures(pressed(%{pressure: :y}, [], rows)), List.duplicate(0.9, 6), within)
       assert_close(pressures(pressed(%{pressure: :day})), [0.2, 0.55, 0.9, 1.25, 1.6], within)
-      assert_close(pressures(scaled.([])), even, within)
+      assert_close(pressures(GigSketch.scale_pressure_continuous(plot)), even, within)
       assert_close(pressures(scaled.(range: {1, 3})), [1, 1.4, 1.8, 2.2, 2.6, 3], within)
 
       assert_close(
