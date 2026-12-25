@@ -272,6 +272,32 @@ mpg
 |> GigSketch.scale_medium_discrete(name: "Drive", media: [:ink, :charcoal, :highlighter])
 ```
 
+Mapped to a column of numbers, `pressure` presses a line harder and lighter along its length: its
+width at each row is its own times the row's pressure, changing evenly in between, whatever it is
+drawn with. Here a line is pressed as hard as the week was busy.
+`GigSketch.scale_pressure_continuous/2` says how far, from 0.2 to 1.6 unless told otherwise, and
+draws a legend if asked:
+
+```elixir
+%{
+  "week" => Enum.to_list(0..10),
+  "sold" => [3, 4, 4, 6, 7, 9, 8, 6, 5, 5, 4],
+  "visits" => [20, 25, 40, 90, 140, 160, 110, 60, 45, 30, 20]
+}
+|> Plot.new(%{x: :week, y: :sold})
+|> GigSketch.geom_sketch_line(%{pressure: :visits}, medium: :ink, linewidth: 1)
+|> GigSketch.scale_pressure_continuous(range: {0.3, 3}, guide: :legend)
+```
+
+A contour's `level` is worked out by its stat, so it is mapped with `:after_stat`, the higher
+contours drawn heavier:
+
+```elixir
+mpg
+|> Plot.new(%{x: :displ, y: :hwy})
+|> GigSketch.geom_sketch_density_2d(%{pressure: {:after_stat, [:level]}}, bins: 5)
+```
+
 ## Points
 
 `GigSketch.geom_sketch_point/3` draws each point as loops in its colour:

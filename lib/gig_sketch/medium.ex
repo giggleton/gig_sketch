@@ -1,8 +1,8 @@
 defmodule GigSketch.Medium do
   @moduledoc false
 
-  # What a line is drawn with (`medium:`), all but the pen, which is `GigSketch.Sketch`'s own
-  # strokes: each medium one ribbon or more laid over one another along the line, filled in its
+  # What a line is drawn with (`medium:`), all but the pen unpressed, which is `GigSketch.Sketch`'s
+  # own strokes: each medium one ribbon or more laid over one another along the line, filled in its
   # colour, as ggsketch 2.0.0's drawings show them, measured from them over 40 seeds a medium (the
   # plan's "Group 4"):
   #
@@ -12,6 +12,10 @@ defmodule GigSketch.Medium do
   #     back, eased along the line's length by the smoothstep, 3s² - 2s³, s running from 0 at an
   #     end to 1 half way, then up to `jitter` of itself wider or narrower, evenly, afresh at each of
   #     the stroke's points, half to each side; a `:point` tip's is tapered to nothing by a sine too;
+  #   * where the line is pressed (`GigSketch.Pressure`) that width is times the pressure at the
+  #     same share of the line's length, spray's dots apart, which ggsketch presses no harder; a
+  #     pressed pen is a ribbon for each of the line's passes, as wide as the line all along and no
+  #     wider or narrower by chance;
   #   * its sides are mitred at a corner, a mitre at most `@longest_mitre` widths long, and none
   #     where the line doubles straight back;
   #   * a `:round` tip is half a circle, a `:square` one is cut across;
@@ -20,14 +24,15 @@ defmodule GigSketch.Medium do
   #     line's counts once.
   #
   # A line with no length is a dot as wide as its ribbon's middle, or, where the tips are square,
-  # nothing. Spray is no ribbon but dots round its stroke (`GigSketch.Spray`), each as opaque as the
-  # medium. The passes and dashes of the line do nothing, as in ggsketch; its arrow, which ggsketch
-  # leaves out, is drawn by Giggly on a stub `@stub` points long at each end it heads, as opaque as
-  # the ribbons together, or, in spray, as the line.
+  # nothing, and is pressed no harder. Spray is no ribbon but dots round its stroke
+  # (`GigSketch.Spray`), each as opaque as the medium. The passes of the line, but the pen's, and
+  # its dashes do nothing, as in ggsketch; its arrow, which ggsketch leaves out, is drawn by Giggly
+  # on a stub `@stub` points long at each end it heads, as opaque as the ribbons together, or, in
+  # spray, as the line.
 
   alias Giggly.Drawing.{Circle, Line, Polygon, Segment}
   alias Giggly.Geom.Mark
-  alias GigSketch.{Rough, Spray}
+  alias GigSketch.{Pressure, Rough, Spray}
 
   @longest_mitre 3
   @stub 0.1
@@ -92,6 +97,8 @@ defmodule GigSketch.Medium do
   @type hand :: %{
           required(:roughness) => number(),
           required(:bowing) => number(),
+          required(:passes) => pos_integer(),
+          required(:pressure) => :none | [number()],
           required(:arrow) => Giggly.Geom.arrow() | :none,
           optional(atom()) => term()
         }
@@ -101,19 +108,20 @@ defmodule GigSketch.Medium do
   @spec names() :: [t()]
   def names, do: @names
 
-  # A line or segment through its `points` drawn in a medium, as rough and as bowed as `hand` says,
-  # `hand.arrow` its layer's arrow.
+  # A line or segment through its `points` drawn in a medium, or by a pressed pen, as rough and as
+  # bowed as `hand` says, `hand.pressure` the pressure at each point and `hand.arrow` its layer's
+  # arrow.
   @doc false
-  @spec draw(t(), Line.t() | Segment.t(), [Rough.point()], hand(), :rand.state()) ::
+  @spec draw(:pen | t(), Line.t() | Segment.t(), [Rough.point()], hand(), :rand.state()) ::
           {[Giggly.Drawing.t()], :rand.state()}
-  def draw(medium, %{color: :none}, _points, _hand, random) when medium in @names,
-    do: {[], random}
+  def draw(_medium, %{color: :none}, _points, _hand, random), do: {[], random}
 
-  def draw(medium, line, points, hand, random)
-      when medium in @names do
+  def draw(medium, line, points, hand, random) do
+    pressures = Pressure.shares(points, hand.pressure)
+
     {layers, random} =
-      @media
-      |> Keyword.fetch!(medium)
+      medium
+      |> ribbons(hand)
       |> Enum.flat_map_reduce(random, fn ribbon, random ->
         settings = %{roughness: hand.roughness, bowing: hand.bowing, passes: ribbon.passes}
         {strokes, random} = Rough.path(points, settings, random)
@@ -122,19 +130,26 @@ defmodule GigSketch.Medium do
 
     {shapes, random} =
       Enum.flat_map_reduce(layers, random, fn {ribbon, stroke}, random ->
-        laid(ribbon, Enum.dedup(stroke), line, random)
+        laid(ribbon, Enum.dedup(stroke), {line, pressures}, random)
       end)
 
     {shapes ++ heads(line, hand.arrow, layers), random}
   end
 
-  # One ribbon along a stroke, or its dots; a stroke with no length is a dot, or nothing.
-  defp laid(%{tip: :dots} = spray, stroke, line, random),
+  defp ribbons(:pen, hand) do
+    [%{passes: hand.passes, ends: 1.0, middle: 1.0, jitter: 0.0, opacity: 1.0, tip: :round}]
+  end
+
+  defp ribbons(medium, _hand), do: Keyword.fetch!(@media, medium)
+
+  # One ribbon along a stroke, pressed as its line is, or its dots; a stroke with no length is a
+  # dot, or nothing.
+  defp laid(%{tip: :dots} = spray, stroke, {line, _pressures}, random),
     do: Spray.draw(stroke, line, spray.opacity * line.opacity, random)
 
   defp laid(%{tip: :square}, [_only], _line, random), do: {[], random}
 
-  defp laid(ribbon, [{x, y}], line, random) do
+  defp laid(ribbon, [{x, y}], {line, _pressures}, random) do
     dot = %Circle{
       x: x,
       y: y,
@@ -147,10 +162,10 @@ defmodule GigSketch.Medium do
     {[dot], random}
   end
 
-  defp laid(ribbon, stroke, line, random) do
+  defp laid(ribbon, stroke, {line, pressures}, random) do
     lengths = stroke |> tl() |> Enum.zip_with(stroke, fn to, from -> distance(from, to) end)
     directions = Enum.zip_with([stroke, tl(stroke), lengths], &direction/1)
-    {halves, random} = halves(lengths, ribbon, line.stroke_width, random)
+    {halves, random} = halves(lengths, ribbon, {line.stroke_width, pressures}, random)
 
     sides =
       Enum.zip_with([stroke, across(directions), halves], fn [{x, y}, {right, up}, half] ->
@@ -172,13 +187,16 @@ defmodule GigSketch.Medium do
   end
 
   # Half the ribbon's width at each of its stroke's points.
-  defp halves(lengths, ribbon, stroke_width, random) do
+  defp halves(lengths, ribbon, {stroke_width, pressures}, random) do
     total = Enum.sum(lengths)
+    shares = Enum.map([0.0 | Enum.scan(lengths, &Kernel.+/2)], fn along -> along / total end)
 
-    Enum.map_reduce([0.0 | Enum.scan(lengths, &Kernel.+/2)], random, fn along, random ->
+    shares
+    |> Enum.zip(Pressure.at(pressures, shares))
+    |> Enum.map_reduce(random, fn {share, pressure}, random ->
       {unit, random} = :rand.uniform_s(random)
-      width = width(ribbon, along / total) * (1 + ribbon.jitter * (2 * unit - 1))
-      {width * stroke_width / 2, random}
+      width = width(ribbon, share) * (1 + ribbon.jitter * (2 * unit - 1))
+      {width * pressure * stroke_width / 2, random}
     end)
   end
 

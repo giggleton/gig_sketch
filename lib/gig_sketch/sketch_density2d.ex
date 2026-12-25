@@ -9,5 +9,6 @@ defmodule GigSketch.SketchDensity2d do
     kind: :stroked,
     roughness: 0.7,
     bowing: 0.5,
+    maps: [:pressure],
     media: true
 end

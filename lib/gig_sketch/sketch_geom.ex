@@ -18,7 +18,8 @@ defmodule GigSketch.SketchGeom do
   # `media:` (lines, paths, steps, segments and the rest that ggsketch takes a medium for),
   # `medium:`. Where it says it maps `roughness` (`maps: [:roughness]`), each mark is drawn as rough
   # as its row says (`GigSketch.Roughness`), and where it takes a medium, each line in the medium
-  # its rows say (`GigSketch.MappedMedium`): each run of marks alike in both is handed to the
+  # its rows say (`GigSketch.MappedMedium`), and where it maps `pressure`, each line as wide along it
+  # as its rows say (`GigSketch.Pressure`): each run of marks alike in them is handed to the
   # delegate and drawn apart, in the order the delegate draws them, and each legend key as its own
   # values say. A look set for the layer is every mark's: `GigSketch`'s layer functions unmap it, and
   # each row's is then the layer's own (`default_looks/2`).
@@ -31,14 +32,14 @@ defmodule GigSketch.SketchGeom do
   alias Giggly.Drawing.Styled
   alias Giggly.Geom
   alias Giggly.Geom.Context
-  alias GigSketch.{MappedMedium, Medium, Roughness, Sketch}
+  alias GigSketch.{MappedMedium, Medium, Pressure, Roughness, Sketch}
 
   # What a sketched geom draws: filled marks, with an outline and a fill; stroked ones, lines and
   # paths; or points, loops round each.
   @type kind :: :filled | :stroked | :point
 
   # The hand's looks a geom's marks may each take from its row.
-  @type look :: :roughness | :medium
+  @type look :: :roughness | :pressure | :medium
 
   # A line width in millimetres as Giggly writes it in points, and a length in millimetres in
   # points.
@@ -381,16 +382,21 @@ defmodule GigSketch.SketchGeom do
   @doc false
   @spec default_scales([look()]) :: map()
   def default_scales(looks) do
-    scales = Map.merge(Roughness.default_scales(), MappedMedium.default_scales())
-    Map.take(scales, looks)
+    Roughness.default_scales()
+    |> Map.merge(Pressure.default_scales())
+    |> Map.merge(MappedMedium.default_scales())
+    |> Map.take(looks)
   end
 
   # The layer's own value of each look its geom maps, as the aesthetic's default, for all its rows
-  # and keys, or for each of `frame`'s rows.
+  # and keys, or for each of `frame`'s rows; a layer has no pressure of its own.
   @doc false
   @spec default_looks(%{sketch: Sketch.t()}, [look()]) :: keyword()
   def default_looks(geom, looks),
-    do: Enum.map(looks, fn look -> {look, Map.fetch!(geom.sketch, look)} end)
+    do: Enum.map(looks, fn look -> {look, default_look(geom.sketch, look)} end)
+
+  defp default_look(_sketch, :pressure), do: nil
+  defp default_look(sketch, look), do: Map.fetch!(sketch, look)
 
   @doc false
   @spec row_looks(%{sketch: Sketch.t()}, DataFrame.t(), [look()]) :: [{atom(), list()}]
@@ -415,7 +421,7 @@ defmodule GigSketch.SketchGeom do
 
   def draw_panel(geom, frame, context, looks) do
     frame
-    |> marks(looks)
+    |> marks(looks, context)
     |> Enum.chunk_by(fn {values, _rows} -> values end)
     |> Enum.flat_map(fn [{values, _rows} | _rest] = run ->
       rows = Enum.flat_map(run, fn {_values, rows} -> rows end)
@@ -428,20 +434,37 @@ defmodule GigSketch.SketchGeom do
   end
 
   # Each of a panel's marks, its looks' values and its rows' places in the frame, in the order the
-  # delegate draws them. A geom that maps `roughness` draws a mark a row; one that maps `medium`
-  # alone draws a line a group, in the groups' order, in its first row's medium, as ggsketch does.
-  defp marks(frame, [:medium]) do
-    [DataFrame.pull(frame, :group), DataFrame.pull(frame, :medium)]
-    |> Enum.zip()
+  # delegate draws them. A geom that maps `roughness` draws a mark a row; any other draws a line a
+  # group, in the groups' order, in its first row's medium, as ggsketch does, and pressed along it
+  # as its rows say.
+  defp marks(frame, looks, context) do
+    if :roughness in looks, do: row_marks(frame, looks), else: line_marks(frame, looks, context)
+  end
+
+  defp line_marks(frame, looks, context) do
+    [:group | looks]
+    |> Enum.map(fn column -> DataFrame.pull(frame, column) end)
+    |> Enum.zip_with(fn [group | values] -> {group, values} end)
     |> Enum.with_index()
-    |> Enum.group_by(fn {{group, _medium}, _row} -> group end)
+    |> Enum.group_by(fn {{group, _values}, _row} -> group end)
     |> Enum.sort_by(fn {group, _rows} -> group end)
-    |> Enum.map(fn {_group, [{{_first, medium}, _row} | _rest] = rows} ->
-      {[medium], Enum.map(rows, fn {_group_and_medium, row} -> row end)}
+    |> Enum.map(fn {group, line} ->
+      rows = Enum.map(line, fn {_group_and_values, row} -> row end)
+
+      values =
+        line
+        |> Enum.map(fn {{_group, values}, _row} -> values end)
+        |> Enum.zip_with(fn values -> values end)
+        |> Enum.zip_with(looks, fn
+          pressures, :pressure -> Pressure.of_line(group, pressures, {frame, rows}, context)
+          [first | _rest], _look -> first
+        end)
+
+      {values, rows}
     end)
   end
 
-  defp marks(frame, looks) do
+  defp row_marks(frame, looks) do
     looks
     |> Enum.map(fn look -> DataFrame.pull(frame, look) end)
     |> Enum.zip_with(fn values -> values end)
@@ -461,6 +484,7 @@ defmodule GigSketch.SketchGeom do
     |> Enum.zip(values)
     |> Enum.reduce(sketch, fn
       {:roughness, roughness}, sketch -> Roughness.roughen(sketch, roughness)
+      {:pressure, pressure}, sketch -> Pressure.pressed(sketch, pressure)
       {:medium, medium}, sketch -> MappedMedium.drawn_in(sketch, medium)
     end)
   end
@@ -474,6 +498,31 @@ defmodule GigSketch.SketchGeom do
   @doc false
   @spec squared(%{sketch: Sketch.t()}) :: %{sketch: Sketch.t()}
   def squared(geom), do: %{geom | sketch: %{geom.sketch | corner_radius: 0}}
+
+  # `Giggly.Plot.continuous_scale/3`'s options for a scale of a look from `range:`'s first value to
+  # its second, which `schema` checks, from those a call of `function` gives: the range its palette,
+  # no legend unless asked for, as ggsketch's, and the rest as they are. `meaning` says what the
+  # range gives, for a call that gives `palette:` in its place.
+  @doc false
+  @spec range_scale(keyword(), String.t(), keyword(), String.t()) :: keyword()
+  def range_scale(options, function, schema, meaning) do
+    if Keyword.has_key?(options, :palette),
+      do: raise(ArgumentError, "#{function} takes range:, #{meaning}, not palette:")
+
+    {own, others} = Keyword.split(options, [:range])
+    [range: range] = NimbleOptions.validate!(own, schema)
+
+    [function: function, palette: {:rescale, range}] ++ Keyword.put_new(others, :guide, :none)
+  end
+
+  @doc false
+  @spec validate_range(term()) :: {:ok, {number(), number()}} | {:error, String.t()}
+  def validate_range({low, high} = range)
+      when is_number(low) and low >= 0 and is_number(high) and high >= 0,
+      do: {:ok, range}
+
+  def validate_range(range),
+    do: {:error, "expected {low, high}, two numbers, 0 or more, got: #{inspect(range)}"}
 
   @doc false
   @spec validate_non_negative(term()) :: {:ok, number()} | {:error, String.t()}

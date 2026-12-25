@@ -34,7 +34,9 @@ defmodule GigSketch do
   `geom_sketch_freqpoly/3`, `geom_sketch_function/3`, `geom_sketch_contour/3`,
   `geom_sketch_density_2d/3`, `geom_sketch_qq_line/3` and `geom_sketch_quantile/3`) take
   `medium:`, what they are drawn with, described at `geom_sketch_line/3`, or may map `medium` from
-  the data (`scale_medium_discrete/2`). Those that fill take the options of the fill: `fill_style:`, hatched
+  the data (`scale_medium_discrete/2`); all of these but steps, segments, spokes and quantile lines
+  may map `pressure` too, how hard they are pressed along their length
+  (`scale_pressure_continuous/2`). Those that fill take the options of the fill: `fill_style:`, hatched
   (`:hachure`), cross-hatched (`:cross_hatch`), dashed (`:dashed`), dotted (`:dots`), zigzagged
   (`:zigzag`, the lines joined end to start, or `:zigzag_line`, one stroke there and back, either
   way joined only inside the mark), stippled (`:stipple`, dots at random, more the smaller the
@@ -181,7 +183,8 @@ defmodule GigSketch do
   Each but the pen is as wide as its kind is times `linewidth:`, and as opaque as its kind is times
   `alpha:`. It takes no notice of `n_passes:`, nor of a line type's dashes. A line whose colour or
   width changes along it is drawn in pieces, each a stroke of its own. Mapped to a column, `medium`
-  draws each group's line in a medium of its own (`scale_medium_discrete/2`).
+  draws each group's line in a medium of its own (`scale_medium_discrete/2`), and `pressure` draws
+  a line wider and narrower along its length (`scale_pressure_continuous/2`).
 
       iex> svg =
       ...>   %{"x" => [1, 2, 3], "y" => [3, 5, 2]}
@@ -1415,6 +1418,52 @@ defmodule GigSketch do
   def scale_roughness_continuous(%Plot{} = plot, options \\ []) when is_list(options) do
     scale = GigSketch.Roughness.scale(options, "GigSketch.scale_roughness_continuous/2")
     Plot.continuous_scale(plot, :roughness, scale)
+  end
+
+  @doc """
+  Gives the plot a continuous scale of `pressure`, replacing any it had: the lines of a layer whose
+  mapping gives a column for `pressure` are pressed harder and lighter along their length, each as
+  many times its width at a row as the row's value says, from the first of `range:` to the second,
+  and changing evenly from one row to the next.
+
+  Lines take a mapped `pressure` where their rows run along them: `geom_sketch_line/3`,
+  `geom_sketch_path/3`, `geom_sketch_freqpoly/3`, `geom_sketch_function/3`,
+  `geom_sketch_contour/3`, `geom_sketch_density_2d/3` and `geom_sketch_qq_line/3`. A plot that maps
+  one takes this scale at its defaults unless given another. What a stat computes is mapped as
+  ever: `%{pressure: {:after_stat, [:level]}}` presses each contour as hard as it is high.
+
+      iex> svg =
+      ...>   %{"x" => [1, 2, 3, 4], "y" => [3, 5, 2, 4], "speed" => [1, 6, 9, 2]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_line(%{pressure: :speed}, linewidth: 2)
+      ...>   |> GigSketch.scale_pressure_continuous(range: {0.5, 3}, guide: :legend)
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ ">speed</text>"
+      true
+
+  A pressed line is drawn in its layer's `medium:`, whose own width the pressure multiplies, all
+  but `:spray`, which it leaves as it is; the pen draws one ribbon for each of its `n_passes:`. It
+  takes no notice of a line type's dashes. A row whose value is missing or outside the limits is
+  passed over, the line changing evenly between the rows either side of it, unless `na_value:`
+  gives its pressure, and a line with none at all is drawn as if none were mapped.
+
+  It draws no legend unless `guide:` asks for one, each of whose keys is pressed as hard as its
+  value. It takes a column of numbers, dates or date-times, and
+  `Giggly.Plot.scale_continuous_identity/3` draws each number as the pressure it is.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.Pressure.scale_schema())}
+
+  And every option of `Giggly.Plot.continuous_scale/3` but `palette:`, which `range:` gives:
+  `name:`, `breaks:`, `labels:`, `limits:`, `transform:`, `na_value:`, `guide:`, `:none` unless
+  given, and the rest.
+  """
+  @spec scale_pressure_continuous(Plot.t(), keyword()) :: Plot.t()
+  def scale_pressure_continuous(%Plot{} = plot, options \\ []) when is_list(options) do
+    scale = GigSketch.Pressure.scale(options, "GigSketch.scale_pressure_continuous/2")
+    Plot.continuous_scale(plot, :pressure, scale)
   end
 
   @doc """

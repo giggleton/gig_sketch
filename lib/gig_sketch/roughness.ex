@@ -24,7 +24,7 @@ defmodule GigSketch.Roughness do
   def scale_schema do
     [
       range: [
-        type: {:custom, __MODULE__, :validate_range, []},
+        type: {:custom, SketchGeom, :validate_range, []},
         default: @range,
         doc: "The roughness of the lowest value and of the highest, each 0 or more."
       ]
@@ -32,19 +32,11 @@ defmodule GigSketch.Roughness do
   end
 
   # `Giggly.Plot.continuous_scale/3`'s options for a scale of roughness, from those a call of
-  # `function` gives: `range:` its palette, no legend unless asked for, as ggsketch's, and the rest
-  # as they are.
+  # `function` gives (`GigSketch.SketchGeom.range_scale/4`).
   @doc false
   @spec scale(keyword(), String.t()) :: keyword()
-  def scale(options, function) do
-    if Keyword.has_key?(options, :palette),
-      do: raise(ArgumentError, "#{function} takes range:, how rough its marks are, not palette:")
-
-    {own, others} = Keyword.split(options, [:range])
-    [range: range] = NimbleOptions.validate!(own, scale_schema())
-
-    [function: function, palette: {:rescale, range}] ++ Keyword.put_new(others, :guide, :none)
-  end
+  def scale(options, function),
+    do: SketchGeom.range_scale(options, function, scale_schema(), "how rough its marks are")
 
   # The scale a mapped roughness takes unless the plot gives it one.
   @doc false
@@ -72,13 +64,4 @@ defmodule GigSketch.Roughness do
   end
 
   defp hint(_roughness), do: ""
-
-  @doc false
-  @spec validate_range(term()) :: {:ok, {number(), number()}} | {:error, String.t()}
-  def validate_range({low, high} = range)
-      when is_number(low) and low >= 0 and is_number(high) and high >= 0,
-      do: {:ok, range}
-
-  def validate_range(range),
-    do: {:error, "expected {low, high}, two numbers, 0 or more, got: #{inspect(range)}"}
 end

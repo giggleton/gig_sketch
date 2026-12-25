@@ -60,7 +60,10 @@ Bars, histograms, rectangles, tiles, points, segments, spokes, circles and ellip
 `roughness` from the data, each mark drawn as rough as its value, from 0.01 to 0.75 unless
 `scale_roughness_continuous/2` says otherwise; it draws no legend unless its `guide:` asks for one.
 The layers that take `medium:` may map `medium`, each group's line drawn with a medium of its own,
-as `scale_medium_discrete/2` hands them out, and each legend key too.
+as `scale_medium_discrete/2` hands them out, and each legend key too. Lines, paths, frequency
+polygons, functions, contours, 2D densities and quantile-quantile lines may map `pressure`, how
+hard they are pressed: a line's width along its length is its own times each row's value, from 0.2
+to 1.6 unless `scale_pressure_continuous/2` says otherwise, with no legend unless asked for one.
 
 Each takes Giggly's options for its marks and its stat, and the hand's: `roughness:`, `bowing:`,
 `n_passes:` and `seed:`, the same seed drawing the same plot. Lines, paths, steps, segments, spokes, frequency
@@ -138,5 +141,12 @@ Where it differs:
   than media are refused; ggsketch hands the media out again, with a warning. `media:` is a list in
   order; to name each value's medium, as R's named `media` does, use
   `Giggly.Plot.scale_discrete_manual/3`.
-- Not yet: pen pressure mapped from the data, `theme_sketch()`'s `dark` and `paper`, and ggsketch's
+- `pressure` is mapped, never given as an option: one pressure for a whole layer is its
+  `linewidth:`. ggsketch takes `pressure = 2` too. A line with one row's pressure alone is pressed
+  so all along, where ggsketch stops with an error; one whose colour or width changes along it is
+  drawn in pieces, as above, the pressure running on through them; and one broken where a row has
+  no place stays broken, where ggsketch joins across it. A pressure below 0 is refused, which
+  ggsketch draws as 0. A legend asked for by the scale is drawn, each key pressed as its value;
+  ggsketch's needs `show.legend = TRUE` too, and its keys are all alike. Its second name for the scale, `scale_pressure()`, is left out.
+- Not yet: `theme_sketch()`'s `dark` and `paper`, and ggsketch's
   layers of its own (pies, radar charts and the rest).

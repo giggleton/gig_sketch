@@ -12,7 +12,8 @@ defmodule GigSketch.Sketch do
   #     the first stroke only;
   #   * a line or a segment in a `medium` but `:pen` is that medium's ribbons or dots
   #     (`GigSketch.Medium`), whatever its passes and dashes, `arrow` its layer's arrow, whose heads
-  #     it is given;
+  #     it is given; and one pressed (`pressure`, `GigSketch.Pressure`) is ribbons under the pen
+  #     too, a pass each, as wide along it as it is pressed;
   #   * a rectangle's, a polygon's or a path's fill is drawn first: `:hachure`, lines across it at
   #     `hachure_angle` degrees (`GigSketch.Hachure`), each one stroke of its own in the fill's
   #     colour `fill_weight` points wide, steadier than an outline and straight at a roughness of
@@ -46,7 +47,7 @@ defmodule GigSketch.Sketch do
   # all wobble alike).
 
   alias Giggly.Drawing.{Circle, Line, Path, Polygon, Rectangle, Segment}
-  alias GigSketch.{Corners, Hachure, Medium, Oval, Rough}
+  alias GigSketch.{Corners, Hachure, Medium, Oval, Pressure, Rough}
 
   # ggsketch's fill weight, 0.5 millimetres, as Giggly writes a line's width in points.
   @default_fill_weight 0.5 * 72.27 / 25.4 / 96 * 72
@@ -110,6 +111,7 @@ defmodule GigSketch.Sketch do
             bowing: 1,
             passes: 2,
             medium: :pen,
+            pressure: :none,
             arrow: :none,
             seed: 1,
             fill_style: :hachure,
@@ -136,6 +138,8 @@ defmodule GigSketch.Sketch do
           bowing: number(),
           passes: pos_integer(),
           medium: :pen | Medium.t(),
+          # What its shapes are pressed with, and, once they are drawn, what each is at its points.
+          pressure: Pressure.t() | [number()],
           arrow: Giggly.Geom.arrow() | :none,
           seed: integer(),
           fill_style: fill_style(),
@@ -148,29 +152,33 @@ defmodule GigSketch.Sketch do
   @doc false
   @spec restyle(t(), [Giggly.Drawing.t() | Oval.t()], {float(), float()}) :: [Giggly.Drawing.t()]
   def restyle(%__MODULE__{} = sketch, shapes, size) when is_list(shapes) do
+    random = Rough.random(sketch.seed, {shapes, size})
+
     {drawn, _random} =
-      Enum.flat_map_reduce(shapes, Rough.random(sketch.seed, {shapes, size}), fn shape, random ->
-        sketched(shape, sketch, random)
+      shapes
+      |> Enum.zip(Pressure.along(sketch.pressure, shapes, size))
+      |> Enum.flat_map_reduce(random, fn {shape, pressures}, random ->
+        sketched(shape, %{sketch | pressure: pressures}, random)
       end)
 
     drawn
   end
 
-  defp sketched(%Line{} = line, %{medium: medium} = sketch, random) when medium != :pen,
-    do: Medium.draw(medium, line, line.points, sketch, random)
-
-  defp sketched(%Segment{} = segment, %{medium: medium} = sketch, random) when medium != :pen,
-    do: Medium.draw(medium, segment, [segment.from, segment.to], sketch, random)
-
-  defp sketched(%Line{} = line, sketch, random) do
+  defp sketched(%Line{} = line, %{medium: :pen, pressure: :none} = sketch, random) do
     {strokes, random} = Rough.path(line.points, settings(sketch), random)
     {stroked(strokes, line, line.color, line.opacity, line.arrow), random}
   end
 
-  defp sketched(%Segment{} = segment, sketch, random) do
+  defp sketched(%Segment{} = segment, %{medium: :pen, pressure: :none} = sketch, random) do
     {strokes, random} = Rough.line(segment.from, segment.to, settings(sketch), random)
     {stroked(strokes, segment, segment.color, segment.opacity, segment.arrow), random}
   end
+
+  defp sketched(%Line{} = line, sketch, random),
+    do: Medium.draw(sketch.medium, line, line.points, sketch, random)
+
+  defp sketched(%Segment{} = segment, sketch, random),
+    do: Medium.draw(sketch.medium, segment, [segment.from, segment.to], sketch, random)
 
   defp sketched(%Rectangle{} = rectangle, sketch, random),
     do: filled([rounded(rectangle, sketch.corner_radius)], :evenodd, rectangle, sketch, random)

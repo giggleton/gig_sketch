@@ -9,5 +9,6 @@ defmodule GigSketch.SketchQqLine do
     kind: :stroked,
     roughness: 0.6,
     bowing: 0.5,
+    maps: [:pressure],
     media: true
 end

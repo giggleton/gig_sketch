@@ -16,6 +16,7 @@ defmodule GigSketch.LayersTest do
     :stroke,
     :shape,
     :roughness,
+    :pressure,
     :medium
   ]
 
@@ -57,7 +58,8 @@ defmodule GigSketch.LayersTest do
     "name" => ["ring", "line", "point"]
   }
 
-  # Every column but the looks, which are ggsketch's, not Giggly's, its roughness and medium among them.
+  # Every column but the looks, which are ggsketch's, not Giggly's, its roughness, pressure and medium
+  # among them.
   defp rows(plot) do
     frame = Giggly.layer_data(plot)
 
