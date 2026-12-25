@@ -8,5 +8,5 @@ defmodule GigSketch.SketchArea do
     delegate: Giggly.Geom.Area,
     kind: :filled,
     roughness: 1,
-    looks: [color: :none, fill: "#999999", linewidth: 0.5]
+    looks: [color: :none, fill: {:mix, 0.6}, linewidth: 0.5]
 end

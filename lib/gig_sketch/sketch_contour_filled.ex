@@ -10,5 +10,5 @@ defmodule GigSketch.SketchContourFilled do
     roughness: 0.7,
     bowing: 0.5,
     fill_style: :solid,
-    looks: [color: :none, fill: "#7F7F7F", linewidth: 0.4]
+    looks: [color: :none, fill: {:mix, 0.498}, linewidth: 0.4]
 end

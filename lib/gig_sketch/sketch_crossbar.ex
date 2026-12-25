@@ -10,5 +10,5 @@ defmodule GigSketch.SketchCrossbar do
     roughness: 0.7,
     fill_style: :solid,
     own_width: true,
-    looks: [color: "#000000", fill: :none]
+    looks: [color: :ink, fill: :none]
 end

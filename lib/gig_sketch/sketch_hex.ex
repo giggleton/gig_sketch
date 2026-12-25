@@ -8,5 +8,5 @@ defmodule GigSketch.SketchHex do
     delegate: Giggly.Geom.Hex,
     kind: :filled,
     roughness: 1,
-    looks: [color: :none, fill: "#7F7F7F", linewidth: 0.5]
+    looks: [color: :none, fill: {:mix, 0.498}, linewidth: 0.5]
 end

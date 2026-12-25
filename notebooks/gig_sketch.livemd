@@ -945,6 +945,41 @@ mtcars
 )
 ```
 
+`dark: true` draws the plot on a dark ground, where the marks given no colour are pale:
+
+```elixir
+mtcars
+|> Plot.new(%{x: :wt, y: :mpg})
+|> GigSketch.geom_sketch_smooth(method: :lm)
+|> GigSketch.geom_sketch_point()
+|> GigSketch.theme_sketch(dark: true)
+```
+
+`paper:` draws it on `:notebook`, `:graph`, `:dotted`, `:aged`, `:blueprint`, `:chalkboard` or
+`:kraft` paper. A ruled paper's lines take the place of the grid's:
+
+```elixir
+mpg
+|> Plot.new(%{x: :class})
+|> GigSketch.geom_sketch_bar()
+|> Plot.labs(title: "Cars by class")
+|> GigSketch.theme_sketch(paper: :chalkboard, rough_frame: true)
+```
+
+`GigSketch.element_sketch_paper/2` puts one behind the panels alone, in any theme:
+
+```elixir
+economics
+|> Plot.new(%{x: :date, y: :psavert})
+|> GigSketch.geom_sketch_line()
+|> Plot.theme_minimal()
+|> Plot.theme(
+  panel_background: GigSketch.element_sketch_paper(:graph),
+  panel_grid_major: :none,
+  panel_grid_minor: :none
+)
+```
+
 Given its options alone, `GigSketch.theme_sketch/1` returns the theme, which `Giggly.Plot.theme/2`
 gives to a plot, so one theme can be kept and given to several:
 

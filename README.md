@@ -85,6 +85,17 @@ line = GigSketch.element_sketch_line(roughness: 1)
 Giggly.Plot.theme(plot, panel_grid_major: line, panel_grid_minor: line, axis_ticks: line)
 ```
 
+Its `dark: true` draws the plot on a dark ground, and its `paper:` on `:notebook`, `:graph`,
+`:dotted`, `:aged`, `:blueprint`, `:chalkboard` or `:kraft` paper. `element_sketch_paper/2` puts one
+of those papers behind the panels of any theme:
+
+```elixir
+GigSketch.theme_sketch(plot, paper: :chalkboard, rough_frame: true)
+Giggly.Plot.theme(plot, panel_background: GigSketch.element_sketch_paper(:graph))
+```
+
+A mark given no colour is drawn in the theme's ink: black, or pale on a dark ground.
+
 The repelled labels are laid out by gig_repel, an optional dependency, so
 `geom_sketch_text_repel/3` and `geom_sketch_label_repel/3` are defined only where a project lists
 it beside gig_sketch; one added later wants `mix deps.compile gig_sketch --force`.
@@ -162,5 +173,15 @@ Where it differs:
   A complete theme chosen after them drops them, where ggsketch's coordinates keep their grid.
 - `element_sketch_line/1` and `element_sketch_rect/1` refuse a roughness or a bowing below 0 and
   fewer passes than 1, which ggsketch draws.
-- Not yet: `theme_sketch()`'s `dark` and `paper`, and ggsketch's
-  layers of its own (pies, radar charts and the rest).
+- Marks given no colour follow the theme's ink, their greys mixed from it and the theme's paper,
+  and a dark ground makes them pale; ggsketch's stay black on its dark ground and dark papers.
+- A `paper:` takes `rough_frame: true`; ggsketch stops with an error. `dark: true` changes nothing on
+  a pale paper, where ggsketch writes pale text on it. The strips of a dark frame drawn by hand
+  have pale text, where ggsketch's is near black. `coord_radial/2`'s panel is papered inside its
+  outline, where ggsketch leaves it white.
+- `element_sketch_paper/2` takes its ground as `fill:`; ggsketch's `ground` is left out. An aged
+  paper's blotches are as many, as large and as faint as ggsketch's, but in places of their own.
+- A watercolour's edges are as rough on one paper as on another; ggsketch's `theme_sketch()` roughens
+  them to suit its paper.
+- Not yet: ggsketch's palettes, colour scales and `sketch_style()`, and its layers of its own (pies,
+  radar charts and the rest).

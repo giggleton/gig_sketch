@@ -26,13 +26,16 @@ defmodule GigSketch.SketchGeom do
   # A legend key is drawn with square corners, as ggsketch's are. `hachure_gap` is
   # millimetres, as every length a layer takes is, `:auto` the sketch's own rule. Its looks default
   # to ggsketch's: a filled geom's black outline 0.5 mm wide round a grey65 fill, a line's or a
-  # point's black, the delegate's for everything else.
+  # point's black, the delegate's for everything else; each colour the theme's ink, black by
+  # default, or a mix of it with the theme's paper, white by default, so that they show on a dark
+  # ground, where ggsketch's stay black.
 
   alias Giggly.DataFrame
   alias Giggly.Drawing.Styled
   alias Giggly.Geom
   alias Giggly.Geom.Context
   alias GigSketch.{MappedMedium, Medium, Pressure, Roughness, Sketch}
+  alias Scales.ColorOperations
 
   # What a sketched geom draws: filled marks, with an outline and a fill; stroked ones, lines and
   # paths; or points, loops round each.
@@ -341,15 +344,17 @@ defmodule GigSketch.SketchGeom do
 
   defp field(option, value), do: {option, value}
 
-  # The delegate's defaults with ggsketch's over them: a black outline 0.5 mm wide round a grey65
-  # fill for a filled mark, black for a line or a point, unless the geom gives its own looks, as
-  # ggsketch's layers each give theirs (a violin's grey20 outline round a grey70 fill).
+  # The delegate's defaults with ggsketch's over them: an outline in the ink 0.5 mm wide round a
+  # fill mixed 0.651 of the way to the paper, R's grey65 by default, for a filled mark, the ink for
+  # a line or a point, unless the geom gives its own looks, as ggsketch's layers each give theirs
+  # (a violin's grey20 outline round a grey70 fill): `:ink`, `:paper` or `:accent`, the theme's, or
+  # `{:mix, share}`, that share of the way from its ink to its paper.
   # `Giggly.Geom.default_aesthetics/2` puts the theme's colour and fill over these, where it gives
   # them.
   @doc false
   @spec default_aesthetics(Geom.t(), Geom.element(), kind(), :sketch | keyword()) :: keyword()
   def default_aesthetics(delegate, element, kind, looks) do
-    sketched = sketched_looks(kind, looks)
+    sketched = sketched_looks(kind, looks, element)
 
     delegate
     |> Geom.default_aesthetics(element)
@@ -362,7 +367,7 @@ defmodule GigSketch.SketchGeom do
   @spec row_defaults(Geom.t(), Giggly.DataFrame.t(), Geom.element(), kind(), :sketch | keyword()) ::
           [{atom(), list()}]
   def row_defaults(delegate, frame, element, kind, looks) do
-    sketched = sketched_looks(kind, looks)
+    sketched = sketched_looks(kind, looks, element)
 
     delegate
     |> Geom.row_defaults(frame, element)
@@ -374,9 +379,22 @@ defmodule GigSketch.SketchGeom do
     end)
   end
 
-  defp sketched_looks(:filled, :sketch), do: [color: "#000000", fill: "#A6A6A6", linewidth: 0.5]
-  defp sketched_looks(_kind, :sketch), do: [color: "#000000"]
-  defp sketched_looks(_kind, looks), do: looks
+  defp sketched_looks(:filled, :sketch, element),
+    do: themed([color: :ink, fill: {:mix, 0.651}, linewidth: 0.5], element)
+
+  defp sketched_looks(_kind, :sketch, element), do: themed([color: :ink], element)
+  defp sketched_looks(_kind, looks, element), do: themed(looks, element)
+
+  defp themed(looks, element),
+    do: Enum.map(looks, fn {aesthetic, value} -> {aesthetic, themed_value(value, element)} end)
+
+  defp themed_value(value, element) when value in [:ink, :paper, :accent],
+    do: Map.fetch!(element, value)
+
+  defp themed_value({:mix, share}, element),
+    do: ColorOperations.mix(element.ink, element.paper, share)
+
+  defp themed_value(value, _element), do: value
 
   # The scale each look a geom maps takes by default.
   @doc false

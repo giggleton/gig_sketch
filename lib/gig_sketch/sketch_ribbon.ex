@@ -8,5 +8,5 @@ defmodule GigSketch.SketchRibbon do
     delegate: Giggly.Geom.Ribbon,
     kind: :filled,
     roughness: 1,
-    looks: [color: :none, fill: "#999999", linewidth: 0.5]
+    looks: [color: :none, fill: {:mix, 0.6}, linewidth: 0.5]
 end

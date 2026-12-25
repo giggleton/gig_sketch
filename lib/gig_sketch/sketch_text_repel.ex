@@ -13,7 +13,7 @@ if Code.ensure_loaded?(GigRepel) do
         min_segment_length: 0.3,
         segment_linewidth: 0.4
       ],
-      looks: [color: "#000000", size: 3.88],
+      looks: [color: :ink, size: 3.88],
       rounded: false
   end
 end

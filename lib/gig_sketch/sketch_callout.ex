@@ -109,13 +109,13 @@ defmodule GigSketch.SketchCallout do
   @impl Giggly.Geom
   def written_aesthetics(_geom), do: []
 
-  # ggsketch's: black, filled white, 0.5 mm wide, labels 3.88 mm high in the default family, no
+  # ggsketch's, in the theme's ink, filled with its paper: 0.5 mm wide, labels 3.88 mm high in the default family, no
   # target.
   @impl Giggly.Geom
-  def default_aesthetics(_geom, _element),
+  def default_aesthetics(_geom, element),
     do: [
-      color: "#000000",
-      fill: "#FFFFFF",
+      color: element.ink,
+      fill: element.paper,
       linewidth: 0.5,
       alpha: nil,
       size: 3.88,

@@ -715,8 +715,147 @@ defmodule GigSketchTest do
     end
 
     test "refuses an option it does not know" do
-      assert_raise NimbleOptions.ValidationError, ~r/paper/, fn ->
-        GigSketch.theme_sketch(paper: :grid)
+      assert_raise NimbleOptions.ValidationError, ~r/:rough/, fn ->
+        GigSketch.theme_sketch(rough: true)
+      end
+    end
+
+    test "refuses a paper it does not have and a dark that is no true or false" do
+      for {option, value} <- [paper: :parchment, dark: :very] do
+        named = ~r/#{inspect(option)} option: .*got: #{inspect(value)}$/
+
+        assert_raise NimbleOptions.ValidationError, named, fn ->
+          GigSketch.theme_sketch([{option, value}])
+        end
+      end
+    end
+
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), theme_sketch(dark = TRUE), look6/b.txt.
+    test "is drawn in ggsketch's colours on a dark ground" do
+      assert colors(GigSketch.theme_sketch(@plot, dark: true)) == %{
+               axis_title: "#E8E6DF",
+               axis_text: "#B8B6AF",
+               axis_ticks: "#9A9AA2",
+               legend_background: {"#1E1E24", nil},
+               legend_key: {"#1E1E24", :none},
+               legend_text: "#B8B6AF",
+               legend_title: "#E8E6DF",
+               panel_background: {"#1E1E24", nil},
+               panel_border: {:none, "#9A9AA2"},
+               panel_grid_major: "#3A3A44",
+               panel_grid_minor: "#2C2C34",
+               plot_background: {"#1E1E24", :none},
+               plot_title: "#E8E6DF",
+               plot_subtitle: "#B8B6AF",
+               plot_caption: "#B8B6AF"
+             }
+    end
+
+    # Golden: as above, theme_sketch(dark = TRUE, rough_frame = TRUE). A strip's text is pale, where
+    # ggsketch, a bug, leaves it #1A1A1A on #2C2C34.
+    test "draws its frame by hand in pale lines on a dark ground, a strip's text pale" do
+      drawn = colors(GigSketch.theme_sketch(@plot, dark: true, rough_frame: true))
+
+      assert Map.take(drawn, [:strip_background, :strip_text, :legend_frame, :legend_ticks]) == %{
+               strip_background: {"#2C2C34", "#9A9AA2"},
+               strip_text: "#E8E6DF",
+               legend_frame: {nil, "#9A9AA2"},
+               legend_ticks: "#1E1E24"
+             }
+
+      assert {drawn.axis_ticks, drawn.panel_border, drawn.panel_grid_major} ==
+               {"#9A9AA2", {:none, "#9A9AA2"}, "#3A3A44"}
+    end
+
+    # Golden: as above, theme_sketch(paper = ...): every paper's ground, what a dark one is written
+    # in, and whether the theme's grid is drawn over it.
+    test "is drawn on each of ggsketch's papers" do
+      for {paper, ground, title, text, ticks, grid} <- [
+            {:notebook, "#FCFBF7", "#333333", "#666666", "#666666", :none},
+            {:graph, "#FCFBF7", "#333333", "#666666", "#666666", :none},
+            {:dotted, "#FCFBF7", "#333333", "#666666", "#666666", :none},
+            {:aged, "#F2E7CE", "#333333", "#666666", "#666666", "#3333331F"},
+            {:blueprint, "#16324F", "#EAF2FB", "#EAF2FBB8", "#EAF2FB80", :none},
+            {:chalkboard, "#28332C", "#EDEAE0", "#EDEAE0B8", "#EDEAE080", :none},
+            {:kraft, "#B49A73", "#333333", "#666666", "#666666", "#3333331F"}
+          ] do
+        plot = GigSketch.theme_sketch(@plot, paper: paper, seed: 6)
+
+        assert colors(plot) == %{
+                 axis_title: title,
+                 axis_text: text,
+                 axis_ticks: ticks,
+                 legend_background: {ground, nil},
+                 legend_key: {:none, :none},
+                 legend_text: text,
+                 legend_title: title,
+                 panel_background: {ground, :none},
+                 panel_border: {:none, "#666666"},
+                 panel_grid_major: grid,
+                 panel_grid_minor: :none,
+                 plot_background: {ground, :none},
+                 plot_title: title,
+                 plot_subtitle: text,
+                 plot_caption: text
+               }
+
+        style = plot.theme.settings.panel_background.style
+        assert {style.kind, style.seed} == {paper, 6}
+      end
+    end
+
+    # ggsketch, a bug, stops with an error for every paper with a frame drawn by hand.
+    test "draws its frame by hand on a paper, a paper's own lines left as they are" do
+      styles = fn paper ->
+        theme = GigSketch.theme_sketch(@plot, paper: paper, rough_frame: true).theme.settings
+        assert theme.legend_ticks.color == theme.plot_background.fill
+        assert theme.panel_border.style.roughness == 0.5
+
+        {theme.panel_background.style.kind,
+         theme.panel_grid_major != :none and theme.panel_grid_major.style.roughness}
+      end
+
+      assert styles.(:graph) == {:graph, false}
+      assert styles.(:kraft) == {:kraft, 0.4}
+    end
+
+    # ggsketch, a bug, writes pale text on a pale paper given `dark = TRUE`; on a dark one it is
+    # its dark frame round the paper's own text, as here.
+    test "given dark on a paper, changes nothing on a pale one and the frame alone on a dark one" do
+      for paper <- [:notebook, :graph, :dotted, :aged, :kraft] do
+        assert GigSketch.theme_sketch(@plot, paper: paper, dark: true, rough_frame: true) ==
+                 GigSketch.theme_sketch(@plot, paper: paper, rough_frame: true)
+      end
+
+      plain = colors(GigSketch.theme_sketch(@plot, paper: :blueprint))
+      dark = colors(GigSketch.theme_sketch(@plot, paper: :blueprint, dark: true))
+      assert dark == %{plain | panel_border: {:none, "#9A9AA2"}}
+    end
+
+    test "sets the marks' ink and paper on a dark ground alone" do
+      marks = fn options -> GigSketch.theme_sketch(@plot, options).theme.settings[:geom] end
+
+      for options <- [[], [paper: :graph], [paper: :kraft], [paper: :aged, dark: true]],
+          do: assert(marks.(options) == nil)
+
+      for {options, ink, paper} <- [
+            {[dark: true], "#E8E6DF", "#1E1E24"},
+            {[paper: :blueprint], "#EAF2FB", "#16324F"},
+            {[paper: :chalkboard, dark: true], "#EDEAE0", "#28332C"}
+          ],
+          do: assert(Map.take(marks.(options), [:ink, :paper]) == %{ink: ink, paper: paper})
+    end
+
+    # What each element is drawn in, a text's or a line's colour, a rectangle's fill and outline.
+    defp colors(plot) do
+      for {element, look} <- plot.theme.settings, element != :geom, into: %{} do
+        case look do
+          :none -> {element, :none}
+          {:replace, %{color: color}} -> {element, color}
+          %{fill: fill} -> {element, {fill, look[:color]}}
+          %{color: color} when element == :legend_frame -> {element, {nil, color}}
+          %{color: color} -> {element, color}
+        end
       end
     end
 
@@ -822,6 +961,140 @@ defmodule GigSketchTest do
         style =~ "stroke-width: 1.07" and style =~ "stroke: #FFFFFF"
       end)
       |> Enum.map(fn [points, _style] -> String.split(points) end)
+    end
+  end
+
+  describe "element_sketch_paper/2" do
+    test "is the paper's ground, its ruling the style, a notebook unless named" do
+      [style: style, fill: "#FCFBF7", color: :none] = GigSketch.element_sketch_paper()
+      assert {style.kind, style.seed} == {:notebook, 1}
+
+      [style: aged, fill: "#F2E7CE", color: :none] =
+        GigSketch.element_sketch_paper(:aged, seed: 9)
+
+      assert {aged.kind, aged.seed} == {:aged, 9}
+    end
+
+    test "takes a theme's rectangle's look over its own" do
+      element = GigSketch.element_sketch_paper(:graph, fill: "ivory", color: "red", linewidth: 1)
+
+      assert Keyword.take(element, [:fill, :color, :linewidth]) == [
+               fill: "ivory",
+               color: "red",
+               linewidth: 1
+             ]
+    end
+
+    test "is no background for no paper" do
+      assert GigSketch.element_sketch_paper(:none) == [fill: :none, color: :none]
+    end
+
+    test "rules every panel of any theme" do
+      plot =
+        @plot
+        |> Plot.geom_blank()
+        |> Plot.facet_wrap(:x)
+        |> Plot.theme(panel_background: GigSketch.element_sketch_paper(:notebook))
+
+      margins = ~r/stroke: #E2A9A9/ |> Regex.scan(svg(plot)) |> length()
+      assert margins == 2
+    end
+
+    test "refuses a paper it does not have, a style and a seed that is no integer" do
+      error = assert_raise ArgumentError, fn -> GigSketch.element_sketch_paper(:parchment) end
+      assert error.message =~ ":parchment"
+      assert error.message =~ ":chalkboard"
+
+      error =
+        assert_raise ArgumentError, fn -> GigSketch.element_sketch_paper(:graph, style: :wavy) end
+
+      assert error.message =~ "element_sketch_paper/2"
+      assert error.message =~ ":wavy"
+
+      assert_raise NimbleOptions.ValidationError, ~r/:seed option: .*got: 1.5$/, fn ->
+        GigSketch.element_sketch_paper(:aged, seed: 1.5)
+      end
+    end
+
+    test "refuses a paper that is no atom and options that are no list, at the call" do
+      for arguments <- [["graph"], [:graph, %{seed: 1}]] do
+        error =
+          assert_raise FunctionClauseError, fn ->
+            apply(GigSketch, :element_sketch_paper, arguments)
+          end
+
+        assert {error.module, error.function} == {GigSketch, :element_sketch_paper}
+      end
+    end
+  end
+
+  describe "a mark given no colour" do
+    # Golden: ggsketch 2.0.0 (ggplot2 4.0.3, R 4.6.1), its layers' default_aes, in greys: black, white,
+    # grey20 (0x33), grey50 (0x7F), grey60 (0x99), grey65 (0xA6) and grey70 (0xB3), and its smooth's
+    # blue. Here each is the theme's ink, its paper, a mix of them or its accent, so a grey's byte
+    # shows in red between an ink of #0000FF and a paper of #FF00FF. ggsketch's stay as they are,
+    # black on a dark ground too.
+    test "is drawn in the theme's ink, its paper, a mix of them or its accent" do
+      rows = %{
+        "x" => [1.0, 2.0, 3.0, 4.0],
+        "y" => [2.0, 4.0, 3.0, 5.0],
+        "low" => [1.0, 3.0, 2.0, 4.0],
+        "high" => [3.0, 5.0, 4.0, 6.0],
+        "name" => ~w(a b c d),
+        "one" => ~w(p p p p)
+      }
+
+      plot = Plot.new(rows, %{x: :x, y: :y})
+      ink = "#0000FF"
+      hatched = Enum.sort([ink, "#A600FF"])
+
+      for {name, layered, expected} <- [
+            {:col, GigSketch.geom_sketch_col(plot), hatched},
+            {:line, GigSketch.geom_sketch_line(plot), [ink]},
+            {:point, GigSketch.geom_sketch_point(plot), [ink]},
+            {:tile, GigSketch.geom_sketch_tile(plot), ["#A600FF"]},
+            {:area, GigSketch.geom_sketch_area(plot), ["#9900FF"]},
+            {:ribbon, GigSketch.geom_sketch_ribbon(plot, %{ymin: :low, ymax: :high}),
+             ["#9900FF"]},
+            {:density, GigSketch.geom_sketch_density(Plot.new(rows, %{x: :x})), ["#9900FF"]},
+            {:hex, GigSketch.geom_sketch_hex(plot, stat: :identity), ["#7F00FF"]},
+            {:contour_filled, GigSketch.geom_sketch_contour_filled(plot, stat: :identity),
+             ["#7F00FF"]},
+            {:boxplot, GigSketch.geom_sketch_boxplot(plot, %{x: :one}), ["#3300FF"]},
+            {:violin, GigSketch.geom_sketch_violin(plot, %{x: :one}), ["#3300FF", "#B300FF"]},
+            {:crossbar, GigSketch.geom_sketch_crossbar(plot, %{ymin: :low, ymax: :high}), [ink]},
+            {:dotplot, GigSketch.geom_sketch_dotplot(Plot.new(rows, %{x: :x})), [ink]},
+            {:smooth, GigSketch.geom_sketch_smooth(plot, method: :lm), ["#00FF00", "#9900FF"]},
+            {:circle, GigSketch.geom_sketch_circle(plot, %{r: :low}), [ink]},
+            {:mark, GigSketch.geom_sketch_mark_circle(plot), [ink]},
+            {:arrow, GigSketch.annotate_sketch(plot, :arrow, x: 1, y: 2, xend: 3, yend: 4),
+             [ink]},
+            {:bracket,
+             GigSketch.annotate_sketch(plot, :bracket, xmin: 1, xmax: 3, y: 4, label: "n"),
+             [ink]},
+            {:callout, GigSketch.annotate_sketch(plot, :callout, x: 2, y: 4, label: "n"),
+             Enum.sort([ink, "#FF00FF"])},
+            {:text_repel, GigSketch.geom_sketch_text_repel(plot, %{label: :name}), [ink]},
+            {:label_repel, GigSketch.geom_sketch_label_repel(plot, %{label: :name}),
+             Enum.sort([ink, "#FF00FF"])}
+          ] do
+        assert {name, painted(layered)} == {name, expected}
+      end
+    end
+
+    # The colours a plot's marks are drawn in, nothing else drawn.
+    defp painted(plot) do
+      drawn =
+        plot
+        |> Plot.theme_void()
+        |> Plot.theme(geom: [ink: "#0000FF", paper: "#FF00FF", accent: "#00FF00"])
+        |> svg()
+
+      ~r/#[0-9A-F]{6}/
+      |> Regex.scan(drawn)
+      |> Enum.concat()
+      |> Enum.uniq()
+      |> Enum.sort()
     end
   end
 end

@@ -9,5 +9,5 @@ defmodule GigSketch.SketchViolin do
     kind: :filled,
     roughness: 1,
     own_width: true,
-    looks: [color: "#333333", fill: "#B3B3B3"]
+    looks: [color: {:mix, 0.2}, fill: {:mix, 0.702}]
 end

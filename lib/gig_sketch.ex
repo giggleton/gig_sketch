@@ -23,8 +23,9 @@ defmodule GigSketch do
   of, by hand alone), so it takes Giggly's own options for the marks (`fill:`, `alpha:`,
   `colour:`, `linewidth:`, `position:`), and `stat:`, a stat in place of its own, beside its own,
   checked as Giggly checks its own layers'. `theme_sketch/2` draws everything but the marks on
-  cream paper, its frame by hand if asked, and `element_sketch_line/1` and `element_sketch_rect/1`
-  draw one line or rectangle of any theme by hand.
+  cream paper, a dark ground or ruled paper, its frame by hand if asked;
+  `element_sketch_line/1` and `element_sketch_rect/1` draw one line or rectangle of any theme by
+  hand, and `element_sketch_paper/2` puts a paper behind its panels.
 
   Each takes the options of the hand: `roughness:`, how far each stroke strays, 0 drawing it
   straight, which bars, rectangles, tiles, points, segments, spokes, circles and ellipses may map
@@ -234,7 +235,7 @@ defmodule GigSketch do
 
   It needs `:x`, `:y` and `:r`, and takes the hand's options but `bowing:`, since its loops do not
   bow, and the fill's, beside Giggly's options for the marks. A circle is drawn as an outline of
-  loops, black and 0.5 mm wide unless given, and filled only where `fill:` gives it a fill, by
+  loops, the theme's ink and 0.5 mm wide unless given, and filled only where `fill:` gives it a fill, by
   `fill_style:`; the outlines of a layer are as wide, and drawn in the same line type, as its
   first circle's.
 
@@ -292,7 +293,7 @@ defmodule GigSketch do
 
   It needs `:x`, `:y`, `:xend` and `:yend`, and takes `:label`, and the hand's options and its
   own, beside Giggly's options for the marks. Each arrow is drawn in its own colour, alpha and
-  width, black and 0.5 mm wide unless given, and always solid, though a mapped line type draws
+  width, the theme's ink and 0.5 mm wide unless given, and always solid, though a mapped line type draws
   its legend key; its label in its colour and alpha, `size` and `family`. Its layer is drawn in no
   legend unless `show_legend:` says so.
 
@@ -329,7 +330,8 @@ defmodule GigSketch do
 
   It needs `:x`, `:y` and `:label`, and takes `:xend` and `:yend`, and the hand's options and its
   own, beside Giggly's options for the marks. Each callout is drawn whole in turn, in its own
-  colour, fill, alpha and width, black, filled white and 0.5 mm wide unless given, its strokes
+  colour, fill, alpha and width, the theme's ink, filled with its paper, black on white by default,
+  and 0.5 mm wide unless given, its strokes
   bowed 0.6; its label in its colour and alpha, `size` and `family`. A row missing its place or
   its label draws nothing; one missing its colour draws its box's fill alone, and one missing its
   width its fill and label, with no leader or outline. Its layer is drawn in no legend unless
@@ -370,7 +372,7 @@ defmodule GigSketch do
 
     It needs `:x`, `:y` and `:label`, and takes Giggly's options for text, the hand's and those
     below. Its labels keep ggsketch's room round them, so most stand off from their points with a
-    leader. Its text is black and 3.88 mm high unless given. A row whose label is missing still has a
+    leader. Its text is the theme's ink and 3.88 mm high unless given. A row whose label is missing still has a
     point the labels keep off. Its layer is drawn in no legend unless `show_legend:` says so.
 
     Lengths in lines are lines of 14.4 points, whatever the text's size.
@@ -408,7 +410,7 @@ defmodule GigSketch do
 
     It needs `:x`, `:y` and `:label`, and takes Giggly's options for labels, the hand's and those
     below. Its labels keep ggsketch's room round them, so most stand off from their points with a
-    leader. Each is black, on a white box with a 0.4 mm outline, its text 3.88 mm high, unless
+    leader. Each is the theme's ink, on a box of its paper with a 0.4 mm outline, its text 3.88 mm high, unless
     given. A row whose label is missing still has a point the labels keep off. Its layer is drawn in
     no legend unless `show_legend:` says so.
 
@@ -448,8 +450,8 @@ defmodule GigSketch do
 
   It needs `:xmin`, `:xmax` and `:y`, and takes `:label`, and the hand's options and its own,
   beside Giggly's options for the marks. Its strokes are drawn at roughness 0.8, bowed 0.4, unless
-  given. Each bracket is drawn in its own colour, alpha, width and line type, black, 0.5 mm wide
-  and solid unless given; its label in its colour and alpha, `size` and `family`. A row missing
+  given. Each bracket is drawn in its own colour, alpha, width and line type, the theme's ink,
+  0.5 mm wide and solid unless given; its label in its colour and alpha, `size` and `family`. A row missing
   its `xmin`, `xmax` or `y` draws nothing, and one missing its width or line type its label
   alone. Its layer is drawn in no legend unless `show_legend:` says so.
 
@@ -486,7 +488,7 @@ defmodule GigSketch do
   It needs `:x` and `:y`, and takes `expand:`, how much larger each circle is than the one that
   just holds its points' extent, `0.05` unless given, and the hand's and the fill's options, beside
   Giggly's options for the marks. Map `:color`, `:fill` or `:group` to say which points go
-  together. A circle is drawn in its group's first row's looks, a black outline 0.5 mm wide unless
+  together. A circle is drawn in its group's first row's looks, an outline in the theme's ink 0.5 mm wide unless
   given, and filled only where the row has a `fill`, by `fill_style:`.
 
   A circle is as wide as it is tall in the axes' units, so it is round only where both axes are
@@ -1056,7 +1058,7 @@ defmodule GigSketch do
   @doc """
   Adds a dot plot drawn by hand: the rows binned along `x`, or along `y` with `binaxis: :y`, and
   a stack of dots in each bin, one per row, as `Giggly.Plot.geom_dotplot/3` bins and stacks them,
-  each dot a loop, black unless coloured.
+  each dot a loop, the theme's ink unless coloured.
 
   It needs `:x`, and `:y` binned along y, and takes the dot plot's options (`binwidth:`,
   `method:`, `stackdir:`, `dotsize:` and the rest), beside the hand's options and Giggly's options
@@ -1621,7 +1623,9 @@ defmodule GigSketch do
   @doc """
   Draws everything but the marks on cream paper: fainter grid lines, grey text and ticks, a bold
   title. With `rough_frame: true`, the frame is drawn by hand too: the major grid lines, the panel's
-  border, the ticks, the facets' strips and a colour bar's frame and ticks.
+  border, the ticks, the facets' strips and a colour bar's frame and ticks. `dark: true` draws it on
+  a dark ground, and `paper:` on a ruled, dotted, blotched or plain paper; on a dark ground the marks
+  given no colour are drawn in a pale one.
 
   Given a plot, it replaces the plot's theme whole, as `Giggly.Plot.theme_bw/2` does; given its
   options alone, it returns the theme, to be kept and given to plots with `Giggly.Plot.theme/2`.
@@ -1716,6 +1720,44 @@ defmodule GigSketch do
   @spec element_sketch_rect(keyword()) :: keyword()
   def element_sketch_rect(options \\ []) when is_list(options),
     do: GigSketch.SketchTheme.rectangle_element(options)
+
+  @doc """
+  A paper behind a plot's panels: what `Giggly.Plot.theme/2` takes for their background, in any
+  theme. The ruling keeps its spacing whatever the panel's size, and is cut to a round panel's
+  outline.
+
+      Giggly.Plot.theme(plot, panel_background: GigSketch.element_sketch_paper(:graph))
+
+  The papers are `:notebook`, ruled lines and a margin; `:graph`, a green grid; `:dotted`, a grid
+  of dots; `:aged`, brown and blotched; `:blueprint` and `:chalkboard`, dark and gridded; `:kraft`,
+  plain brown; and `:none`, no background at all. `theme_sketch/2`'s `paper:` puts the whole plot on
+  one, its text, grid and marks to match, where this changes the panels alone.
+
+  Beside the options below it takes what a theme's rectangle takes, `fill:`, `color:`,
+  `linewidth:` and `linetype:`; `fill:` is the paper's own ground where it is left out, and
+  `Giggly.Plot.theme/2` checks them.
+
+  Raises `ArgumentError` for a paper it does not have, and for a `style:`, which the paper is, and
+  `NimbleOptions.ValidationError` for a `seed:` that is no integer.
+
+  ## Options
+
+  #{NimbleOptions.docs(GigSketch.SketchTheme.paper_options())}
+
+      iex> svg =
+      ...>   %{"x" => [1, 2], "y" => [3, 4]}
+      ...>   |> Giggly.Plot.new(%{x: :x, y: :y})
+      ...>   |> GigSketch.geom_sketch_point()
+      ...>   |> Giggly.Plot.theme(panel_background: GigSketch.element_sketch_paper(:notebook))
+      ...>   |> Giggly.to_svg()
+      ...>   |> IO.iodata_to_binary()
+      iex> svg =~ "stroke: #E2A9A9"
+      true
+  """
+  @spec element_sketch_paper(atom(), keyword()) :: keyword()
+  def element_sketch_paper(kind \\ :notebook, options \\ [])
+      when is_atom(kind) and is_list(options),
+      do: GigSketch.SketchTheme.paper_element(kind, options)
 
   # A layer of reference lines, which inherits the plot's mapping only where told to: from its own
   # table where the options give a line's place, a number or a list of them, a single one repeated

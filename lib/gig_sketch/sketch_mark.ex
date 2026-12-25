@@ -14,7 +14,7 @@ defmodule GigSketch.SketchMark do
   # x or its y is left out, and a group with too few rows for a ring has no mark, where ggsketch's
   # setup stops with an error in all but its hull.
   #
-  # Its looks are ggsketch's: a black outline 0.5 mm wide and no fill, each group's its first
+  # Its looks are ggsketch's: an outline in the theme's ink 0.5 mm wide and no fill, each group's its first
   # row's, that row's alpha the outline's and the fill's. Its legend key is ggsketch's
   # (`GigSketch.KeySquare`).
 
@@ -68,8 +68,8 @@ defmodule GigSketch.SketchMark do
         do: GigSketch.SketchMark.written_aesthetics(unquote(shape))
 
       @impl Giggly.Geom
-      def default_aesthetics(_geom, _element),
-        do: [color: "#000000", fill: nil, linewidth: 0.5, linetype: {}, alpha: nil]
+      def default_aesthetics(_geom, element),
+        do: [color: element.ink, fill: nil, linewidth: 0.5, linetype: {}, alpha: nil]
 
       @impl Giggly.Geom
       def setup_data(geom, frame, _axis_types),

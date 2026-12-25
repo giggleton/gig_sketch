@@ -15,7 +15,7 @@ if Code.ensure_loaded?(GigRepel) do
         segment_linewidth: 0.4,
         label_padding: {0.09, :in}
       ],
-      looks: [color: "#000000", fill: "#FFFFFF", size: 3.88, linewidth: 0.4],
+      looks: [color: :ink, fill: :paper, size: 3.88, linewidth: 0.4],
       rounded: true
   end
 end

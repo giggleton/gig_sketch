@@ -86,11 +86,11 @@ defmodule GigSketch.SketchBracket do
   @impl Giggly.Geom
   def written_aesthetics(_geom), do: []
 
-  # ggsketch's: black, 0.5 mm wide, solid, labels 3.88 mm high in the default family.
+  # ggsketch's, in the theme's ink: 0.5 mm wide, solid, labels 3.88 mm high in the default family.
   @impl Giggly.Geom
-  def default_aesthetics(_geom, _element),
+  def default_aesthetics(_geom, element),
     do: [
-      color: "#000000",
+      color: element.ink,
       linewidth: 0.5,
       linetype: {},
       alpha: nil,

@@ -37,6 +37,7 @@ defmodule GigSketch.MixProject do
   defp deps do
     [
       {:giggly, path: "../giggly"},
+      {:scales, "~> 0.2"},
       {:gig_datasets, "~> 0.2.0", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},

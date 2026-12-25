@@ -10,5 +10,5 @@ defmodule GigSketch.SketchBoxplot do
     roughness: 0.8,
     fill_style: :solid,
     own_width: true,
-    looks: [color: "#333333", fill: :none]
+    looks: [color: {:mix, 0.2}, fill: :none]
 end

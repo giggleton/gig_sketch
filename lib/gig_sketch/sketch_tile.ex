@@ -11,5 +11,5 @@ defmodule GigSketch.SketchTile do
     own_width: true,
     rounded: true,
     maps: [:roughness],
-    looks: [color: :none, fill: "#A6A6A6", linewidth: 0.5]
+    looks: [color: :none, fill: {:mix, 0.651}, linewidth: 0.5]
 end

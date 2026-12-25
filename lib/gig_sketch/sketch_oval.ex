@@ -16,7 +16,7 @@ defmodule GigSketch.SketchOval do
   # Each oval is as rough as its row says (`GigSketch.Roughness`), each run of ovals of one
   # roughness a drawing of its own, in the rows' order, and so is each legend key.
   #
-  # Its looks are ggsketch's: a black outline 0.5 mm wide and no fill, the alpha the outline's and
+  # Its looks are ggsketch's: an outline in the theme's ink 0.5 mm wide and no fill, the alpha the outline's and
   # the fill's, the outline's width and line type the first row's, as ggsketch draws each layer's
   # outlines alike. It takes the hand's options but `bowing:`, which a loop does not read, and the
   # fill's (`GigSketch.SketchGeom.hand_options/3`); its fill's lines are drawn unbowed, as
@@ -70,8 +70,8 @@ defmodule GigSketch.SketchOval do
       def written_aesthetics(_geom), do: [:a, :b, :xmin, :xmax, :ymin, :ymax]
 
       @impl Giggly.Geom
-      def default_aesthetics(geom, _element),
-        do: GigSketch.SketchOval.default_aesthetics(geom)
+      def default_aesthetics(geom, element),
+        do: GigSketch.SketchOval.default_aesthetics(geom, element)
 
       @impl Giggly.Geom
       def default_scales(_geom), do: GigSketch.Roughness.default_scales()
@@ -119,13 +119,13 @@ defmodule GigSketch.SketchOval do
       b: "an ellipse is drawn as tall as its radius along y"
     ]
 
-  # ggsketch's: a black outline 0.5 mm wide in a solid line, no fill, no alpha of its own; and the
+  # ggsketch's: an outline in the theme's ink 0.5 mm wide in a solid line, no fill, no alpha of its own; and the
   # layer's own roughness.
   @doc false
-  @spec default_aesthetics(%{sketch: Sketch.t()}) :: keyword()
-  def default_aesthetics(geom) do
+  @spec default_aesthetics(%{sketch: Sketch.t()}, Giggly.Geom.element()) :: keyword()
+  def default_aesthetics(geom, element) do
     [
-      color: "#000000",
+      color: element.ink,
       fill: nil,
       linewidth: 0.5,
       linetype: {},
