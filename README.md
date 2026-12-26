@@ -4,8 +4,6 @@ Hand-drawn layers and themes for [Giggly](https://github.com/giggleton/giggly), 
 ggsketch: a sketched layer for each of Giggly's common geoms, from bars and areas to box plots,
 contours and reference lines, and a theme whose frame may be drawn by hand.
 
-Not yet released: the installation below works once it is on Hex.
-
 ## Installation
 
 Add it to your dependencies in `mix.exs`, beside Giggly, and gig_repel for the sketched labels that
@@ -139,6 +137,10 @@ The repelled labels are laid out by gig_repel, an optional dependency, so
 `geom_sketch_text_repel/3` and `geom_sketch_label_repel/3` are defined only where a project lists
 it beside gig_sketch; one added later wants `mix deps.compile gig_sketch --force`.
 
+The [changelog](CHANGELOG.md) says what each release changed, and the notebook
+[`notebooks/gig_sketch.livemd`](https://github.com/giggleton/gig_sketch/blob/main/notebooks/gig_sketch.livemd)
+draws the layers and their options at work.
+
 ## Relationship to ggsketch
 
 Checked against ggsketch 2.0.0 on ggplot2 4.0.3 and R 4.6.1: its defaults, its options and what
@@ -230,3 +232,8 @@ Where it differs:
   ggsketch blends as many as it needs. `sketch_palette/1` gives the blend, to within 1 in 255 of
   ggsketch's, for `Giggly.Plot.scale_color_manual/2`; it has no `interpolate:` to repeat the eight.
 - Not yet: ggsketch's layers of its own (pies, radar charts and the rest).
+
+## License
+
+MIT; see [LICENSE](LICENSE). The colours, papers and other values taken from ggsketch, by Arijit
+Ghosh, are listed with its license in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

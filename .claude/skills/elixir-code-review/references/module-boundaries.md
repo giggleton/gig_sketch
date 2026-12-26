@@ -9,10 +9,11 @@ theme are what a user calls. The geom modules beneath it are what those function
 each drawing through one of Giggly's own geoms and wrapping what it draws in the sketch style; the
 geometry, the randomness and the style are internal (`@moduledoc false`). Toward Giggly,
 gig_sketch is a plugin, and uses only Giggly's plugin API: the behaviours it adopts
-(`Giggly.Geom`), the modules and functions Giggly documents for plugins, and **one exception
-while it proves it**: Giggly's drawing surface (`Giggly.Drawing`, its shapes, `Giggly.Drawing.Style`
-and `Giggly.Drawing.Styled`), built `@doc false` until gig_sketch and gig_repel have drawn their
-reference examples on it. A call into any other `@doc false` part of Giggly is a finding.
+(`Giggly.Geom`) and the modules and functions Giggly documents for plugins, its drawing surface
+(`Giggly.Drawing`) among them. A call into a `@doc false` part of Giggly is a finding. **One is open,
+known and not yet decided**: `Giggly.Geom` lists the geoms a plugin may draw through ("Drawing by
+delegation"), and gig_sketch draws through others too, such as `Giggly.Geom.Boxplot`, which Giggly
+leaves undocumented. A new one is reported as adding to it.
 
 Nothing checks this but the review. gig_sketch has no `use Boundary`, and Giggly's boundary
 exports everything, so a call into a Giggly module or function that is `@moduledoc false` or

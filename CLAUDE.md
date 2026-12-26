@@ -8,9 +8,9 @@ from Hex (`mix.exs`), whose drawing surface it proves; Giggly is worked on in it
 session, never edited from here. The scope and its decisions are in the Giggly plan
 `~/.claude/plans/giggly-sized-drawings.md`, "Step 3, gig_sketch".
 
-Its repelled labels draw through gig_repel's geoms, an optional dependency taken by path from
-`../gig_repel`. Their modules and functions are defined only where it is loaded, and `mix quality`
-compiles once without it (`GIG_SKETCH_WITHOUT_REPEL=1`, in `_build/without_repel`).
+Its repelled labels draw through gig_repel's geoms, an optional dependency. Their modules and
+functions are defined only where it is loaded, and `mix quality` compiles once without it
+(`GIG_SKETCH_WITHOUT_REPEL=1`, in `_build/without_repel`).
 
 ## Working here
 
@@ -28,8 +28,8 @@ compiles once without it (`GIG_SKETCH_WITHOUT_REPEL=1`, in `_build/without_repel
   Each skill's last step records its mark under `.git/claude-skill-marks/`, in a call of its own;
   `.claude/hooks/commit-gate.sh` denies the commit until the marks are current. A mark is made only
   by finishing its skill, never to get past the gate.
-- **Commit only on Steve's word, and never push.** The repository is local only: no remote, no
-  release, until Steve says.
+- **Commit, push and tag only on Steve's word**, a release in [RELEASE.md](RELEASE.md)'s order.
+  Publishing to Hex needs Steve's keys, and is never done by an agent.
 
 ## ggsketch
 
@@ -38,4 +38,4 @@ cites, Wood et al. 2012 (§4) and Shihn's 2020 rough.js post, and from its drawi
 hand's line is fitted to them). Its numbers and drawings are observed
 by running it, the Docker image `giggly-r:ggplot2-4.0.3-ggsketch`, and its wobble, being random,
 is matched only by behaviour and within the band measured from its drawings, never point for
-point.
+point. What is taken from it is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

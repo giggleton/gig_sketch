@@ -1,12 +1,10 @@
 # GigSketch: plots drawn by hand
 
 ```elixir
-# Installs GigSketch and GigRepel from their checkouts beside this notebook, for review before
-# either is released; the released notebook installs both from Hex.
 Mix.install([
-  {:gig_sketch, path: Path.join(__DIR__, "..")},
-  {:gig_repel, path: Path.join(__DIR__, "../../gig_repel")},
   {:giggly, "~> 0.5.0"},
+  {:gig_sketch, "~> 0.1.0"},
+  {:gig_repel, "~> 0.1.0"},
   {:kino_giggly, "~> 0.4.0"},
   {:gig_datasets, "~> 0.2.0"}
 ])

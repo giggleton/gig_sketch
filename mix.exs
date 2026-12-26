@@ -2,6 +2,7 @@ defmodule GigSketch.MixProject do
   use Mix.Project
 
   @version "0.1.0"
+  @source_url "https://github.com/giggleton/gig_sketch"
 
   def project do
     [
@@ -14,8 +15,21 @@ defmodule GigSketch.MixProject do
       aliases: aliases(),
       description:
         "Hand-drawn layers and themes for Giggly: sketched geoms and a sketched frame.",
-      package: [licenses: ["MIT"]],
-      docs: [main: "GigSketch"]
+      source_url: @source_url,
+      package: [
+        licenses: ["MIT"],
+        links: %{"GitHub" => @source_url},
+        files: [
+          "lib",
+          "mix.exs",
+          ".formatter.exs",
+          "README.md",
+          "CHANGELOG.md",
+          "LICENSE",
+          "THIRD_PARTY_NOTICES.md"
+        ]
+      ],
+      docs: [main: "GigSketch", source_ref: "v#{@version}", extras: ["CHANGELOG.md"]]
     ]
   end
 
@@ -32,10 +46,12 @@ defmodule GigSketch.MixProject do
   defp elixirc_paths(_env), do: ["lib"]
 
   # Giggly holds the plugin API this package builds on: its drawing surface (`Giggly.Drawing`, its
-  # shapes and styles), first released in 0.5.0.
+  # shapes and styles), first released in 0.5.0. NimbleOptions checks the options the package takes
+  # itself, and Scales blends its colours.
   defp deps do
     [
       {:giggly, "~> 0.5.0"},
+      {:nimble_options, "~> 1.1"},
       {:scales, "~> 0.2"},
       {:gig_datasets, "~> 0.2.0", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
@@ -54,7 +70,7 @@ defmodule GigSketch.MixProject do
     if System.get_env("GIG_SKETCH_WITHOUT_REPEL") in ["1", "true"] do
       []
     else
-      [{:gig_repel, path: "../gig_repel", optional: true}]
+      [{:gig_repel, "~> 0.1.0", optional: true}]
     end
   end
 
