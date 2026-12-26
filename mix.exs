@@ -31,12 +31,11 @@ defmodule GigSketch.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
-  # Giggly holds the plugin API this package builds on, taken by path from the checkout whose
-  # unreleased drawing surface (`Giggly.Drawing`, its shapes and styles) it proves; it moves to
-  # Hex once Giggly releases that surface.
+  # Giggly holds the plugin API this package builds on: its drawing surface (`Giggly.Drawing`, its
+  # shapes and styles), first released in 0.5.0.
   defp deps do
     [
-      {:giggly, path: "../giggly"},
+      {:giggly, "~> 0.5.0"},
       {:scales, "~> 0.2"},
       {:gig_datasets, "~> 0.2.0", only: [:dev, :test]},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

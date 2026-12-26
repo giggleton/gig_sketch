@@ -4,7 +4,35 @@ Hand-drawn layers and themes for [Giggly](https://github.com/giggleton/giggly), 
 ggsketch: a sketched layer for each of Giggly's common geoms, from bars and areas to box plots,
 contours and reference lines, and a theme whose frame may be drawn by hand.
 
-Not yet released: it rests on a drawing surface Giggly has not released.
+Not yet released: the installation below works once it is on Hex.
+
+## Installation
+
+Add it to your dependencies in `mix.exs`, beside Giggly, and gig_repel for the sketched labels that
+keep apart, `geom_sketch_text_repel/3` and `geom_sketch_label_repel/3`; without gig_repel,
+GigSketch has every function but those two:
+
+```elixir
+def deps do
+  [
+    {:giggly, "~> 0.5.0"},
+    {:gig_sketch, "~> 0.1.0"},
+    {:gig_repel, "~> 0.1.0"}
+  ]
+end
+```
+
+In a Livebook notebook's setup cell, install `kino_giggly` with them, which draws the plot a cell
+ends with:
+
+```elixir
+Mix.install([
+  {:giggly, "~> 0.5.0"},
+  {:gig_sketch, "~> 0.1.0"},
+  {:gig_repel, "~> 0.1.0"},
+  {:kino_giggly, "~> 0.4.0"}
+])
+```
 
 ## Use
 

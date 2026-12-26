@@ -31,8 +31,8 @@ behaves inside a stage that its documentation does not promise.
 Giggly.Assembly.Internal.place(frame)
 ```
 
-Before filing, open the Giggly module in the path dependency (`mix.exs` names it) and check what it
-documents. If what gig_sketch needs has no documented way in, the finding says so, and the fix is
+Before filing, open the Giggly module in `deps/giggly`, the version `mix.lock` names, and check what
+it documents. If what gig_sketch needs has no documented way in, the finding says so, and the fix is
 a request to Giggly's plugin API — Giggly is worked on in its own session, never patched from here
 — not the call.
 

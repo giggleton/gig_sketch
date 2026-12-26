@@ -3,8 +3,8 @@
 Hand-drawn layers and themes for Giggly, as a Giggly plugin after R's ggsketch: sketched geoms,
 each drawing through one of Giggly's own geoms, or a geom of its own where Giggly has none (circles
 and ellipses), and handing what it draws to a sketch style, and
-`theme_sketch()`, whose frame may be drawn in that style, all on `GigSketch`. It takes Giggly by
-path from `../giggly` (`mix.exs`), whose drawing surface it proves; Giggly is worked on in its own
+`theme_sketch()`, whose frame may be drawn in that style, all on `GigSketch`. It takes Giggly
+from Hex (`mix.exs`), whose drawing surface it proves; Giggly is worked on in its own
 session, never edited from here. The scope and its decisions are in the Giggly plan
 `~/.claude/plans/giggly-sized-drawings.md`, "Step 3, gig_sketch".
 
@@ -29,7 +29,7 @@ compiles once without it (`GIG_SKETCH_WITHOUT_REPEL=1`, in `_build/without_repel
   `.claude/hooks/commit-gate.sh` denies the commit until the marks are current. A mark is made only
   by finishing its skill, never to get past the gate.
 - **Commit only on Steve's word, and never push.** The repository is local only: no remote, no
-  release, until Giggly releases the drawing surface it rests on.
+  release, until Steve says.
 
 ## ggsketch
 
